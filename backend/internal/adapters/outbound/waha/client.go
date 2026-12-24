@@ -3,6 +3,7 @@ package waha
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,34 +74,63 @@ func (c *Client) CheckConnection(ctx context.Context, sessionName string) (bool,
 
 func (c *Client) GetQR(ctx context.Context, sessionName string) (string, string, error) {
 	session := resolveSession(sessionName)
-	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/auth/qr?format=raw", session), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/auth/qr?format=image", session), nil)
 	if err != nil {
 		return "", "", err
 	}
+	req.Header.Set("Accept", "application/json")
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnprocessableEntity {
-		return "", domain.HealthConnected, nil
+		if connected, _ := c.CheckConnection(ctx, session); connected {
+			return "", domain.HealthConnected, nil
+		}
+		_ = c.startSession(ctx, session)
+		return "", "scan_qr", nil
 	}
 	if resp.StatusCode >= 400 {
 		data, _ := io.ReadAll(resp.Body)
 		return "", "", fmt.Errorf("waha qr HTTP %d: %s", resp.StatusCode, string(data))
 	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, domain.MaxWebhookBodyBytes))
+	if err != nil {
+		return "", "", err
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "image/") {
+		return base64.StdEncoding.EncodeToString(raw), "scan_qr", nil
+	}
 	var out struct {
 		Value string `json:"value"`
 		Data  string `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return "", "", err
 	}
 	qr := out.Data
 	if qr == "" {
 		qr = out.Value
 	}
-	return qr, "scan_qr", nil
+	if idx := strings.Index(qr, "base64,"); idx >= 0 {
+		qr = qr[idx+len("base64,"):]
+	}
+	return strings.TrimSpace(qr), "scan_qr", nil
+}
+
+func (c *Client) startSession(ctx context.Context, session string) error {
+	req, err := c.newRequest(ctx, http.MethodPost, "/api/sessions/start", map[string]string{"name": session})
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return nil
 }
 
 func (c *Client) ListChats(ctx context.Context, sessionName string) ([]domain.WAHAChatSummary, error) {

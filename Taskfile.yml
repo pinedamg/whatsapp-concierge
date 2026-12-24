@@ -51,10 +51,9 @@ tasks:
       - dart run mutation_test --format=html
 
   frontend:build-web:
-    desc: Build Flutter Web (WASM + release) and copy to Go embed dist/
+    desc: Build Flutter Web (release) and copy to Go embed dist/
     cmds:
-      - cd {{.FRONTEND_DIR}} && flutter build web --release --wasm --web-content-hash
-      - rm -rf {{.WEBUI_DIST_DIR}}/*
+      - cd {{.FRONTEND_DIR}} && flutter build web --release
       - cp -r {{.FRONTEND_DIR}}/build/web/* {{.WEBUI_DIST_DIR}}/
 
   frontend:build-apk:

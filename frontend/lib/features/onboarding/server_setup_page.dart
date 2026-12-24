@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/auth_storage.dart';
@@ -26,7 +27,11 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
   @override
   void initState() {
     super.initState();
-    _urlCtrl = TextEditingController(text: widget.authStorage.baseUrl ?? '');
+    final savedUrl = widget.authStorage.baseUrl;
+    final defaultUrl = (savedUrl != null && savedUrl.isNotEmpty)
+        ? savedUrl
+        : (kIsWeb ? Uri.base.origin : '');
+    _urlCtrl = TextEditingController(text: defaultUrl);
     _tokenCtrl = TextEditingController(text: widget.authStorage.token ?? '');
   }
 
@@ -40,13 +45,21 @@ class _ServerSetupPageState extends State<ServerSetupPage> {
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
-    await widget.authStorage.saveCredentials(
-      baseUrl: _urlCtrl.text,
-      token: _tokenCtrl.text,
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    widget.onConfigured();
+    try {
+      await widget.authStorage.saveCredentials(
+        baseUrl: _urlCtrl.text,
+        token: _tokenCtrl.text,
+      );
+      if (!mounted) return;
+      widget.onConfigured();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo guardar la configuración: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override

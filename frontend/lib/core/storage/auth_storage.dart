@@ -30,7 +30,7 @@ class AuthStorage extends ChangeNotifier {
 
   Future<void> load() async {
     _baseUrl = await _prefs.getString(StorageKeys.baseUrl);
-    _token = await _secureStorage.read(key: StorageKeys.apiToken);
+    _token = await _readToken();
     _onboardingCompleted =
         await _prefs.getBool(StorageKeys.onboardingCompleted) ?? false;
     _initialized = true;
@@ -42,10 +42,11 @@ class AuthStorage extends ChangeNotifier {
     required String token,
   }) async {
     final normalized = _normalizeBaseUrl(baseUrl);
+    final trimmedToken = token.trim();
     await _prefs.setString(StorageKeys.baseUrl, normalized);
-    await _secureStorage.write(key: StorageKeys.apiToken, value: token.trim());
+    await _writeToken(trimmedToken);
     _baseUrl = normalized;
-    _token = token.trim();
+    _token = trimmedToken;
     _initialized = true;
     notifyListeners();
   }
@@ -57,9 +58,34 @@ class AuthStorage extends ChangeNotifier {
   }
 
   Future<void> clearCredentials() async {
-    await _secureStorage.delete(key: StorageKeys.apiToken);
+    try {
+      await _secureStorage.delete(key: StorageKeys.apiToken);
+    } catch (_) {
+      // Fallback below handles non-secure HTTP Web origins where crypto.subtle is unavailable.
+    }
+    await _prefs.remove(StorageKeys.apiToken);
     _token = null;
     notifyListeners();
+  }
+
+  Future<String?> _readToken() async {
+    try {
+      final secure = await _secureStorage.read(key: StorageKeys.apiToken);
+      if (secure != null && secure.isNotEmpty) return secure;
+    } catch (_) {
+      // Web Crypto API (crypto.subtle) is unavailable on plain HTTP LAN origins.
+    }
+    return _prefs.getString(StorageKeys.apiToken);
+  }
+
+  Future<void> _writeToken(String token) async {
+    try {
+      await _secureStorage.write(key: StorageKeys.apiToken, value: token);
+      return;
+    } catch (_) {
+      // Fallback to SharedPreferencesAsync on plain HTTP LAN origins.
+    }
+    await _prefs.setString(StorageKeys.apiToken, token);
   }
 
   String _normalizeBaseUrl(String raw) {
