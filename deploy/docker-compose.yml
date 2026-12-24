@@ -30,7 +30,7 @@ services:
       ML_MODEL_NAME: ${ML_MODEL_NAME:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
       WAHA_BASE_URL: ${WAHA_BASE_URL:-http://waha:3000}
       WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
-      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_API_KEY: ${WAHA_API_KEY_PLAIN:-${WAHA_API_KEY}}
       WAHA_WEBHOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
@@ -79,16 +79,20 @@ services:
       #   --entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0s
 
   waha:
-    image: devlikeapro/waha:2026.9
+    image: devlikeapro/waha:gows-2026.9.2
     container_name: waha
     restart: unless-stopped
     environment:
       WHATSAPP_DEFAULT_ENGINE: GOWS
-      WHATSAPP_API_KEY: ${WAHA_API_KEY}
+      WHATSAPP_API_KEY: ${WAHA_API_KEY_HASH:-${WAHA_API_KEY}}
       WHATSAPP_HOOK_URL: http://whatsapp-concierge:8080/webhooks/waha
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY}
       WHATSAPP_EVENTS_DOWNLOAD_MEDIA: "true"
       WHATSAPP_EVENTS_DOWNLOAD_MEDIA_MIMETYPES: image/jpeg,image/png,image/webp
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-}
+      WHATSAPP_SWAGGER_USERNAME: ${WHATSAPP_SWAGGER_USERNAME:-admin}
+      WHATSAPP_SWAGGER_PASSWORD: ${WHATSAPP_SWAGGER_PASSWORD:-}
     volumes:
       - waha_sessions:/app/.sessions
       - waha_media:/app/.media

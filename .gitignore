@@ -2,6 +2,7 @@
 .env
 .env.local
 .env.*.local
+secrets/
 firebase-service-account.json
 google-services.json
 
@@ -18,6 +19,7 @@ models/
 
 # Backend Go
 backend/server
+deploy/server
 backend/bin/
 backend/dist/
 coverage.out

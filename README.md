@@ -22,7 +22,8 @@ Asistente personal autónomo y self-hosted para monitorear grupos ruidosos de Wh
 | `APP_API_TOKEN` | En `deploy/.env` | **Sí** | `openssl rand -hex 32` (Bearer token para la API y la app Flutter) |
 | `APP_ENCRYPTION_KEY` | En `deploy/.env` | **Sí** | `openssl rand -hex 32` (exactamente 64 chars hex = 32 bytes, cifra LLM keys y tokens OAuth con AES-256-GCM) |
 | `WAHA_WEBHOOK_HMAC_KEY` | En `deploy/.env` | **Sí** | `openssl rand -hex 32` (valida `X-Webhook-Hmac` SHA-512 entre WAHA y el backend) |
-| `WAHA_API_KEY` | En `deploy/.env` | **Sí** (prod) | Formato `sha512:<hex>` requerido por WAHA |
+| `WAHA_API_KEY_PLAIN` / `WAHA_API_KEY_HASH` | En `deploy/.env` | **Sí** (prod) | `PLAIN`: hex aleatorio que envía `whatsapp-concierge` en `X-Api-Key`. `HASH`: `sha512:<sha512(PLAIN)>` que valida WAHA |
+| `WAHA_DASHBOARD_USERNAME` / `PASSWORD` | En `deploy/.env` | Recomendado | Credenciales persistidas del Dashboard/Swagger de WAHA (evita regeneración en cada reinicio) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `SECRET` / `REDIRECT_URL` | En `deploy/.env` | Opcional | Google Cloud Console → Credentials → OAuth 2.0 Client ID (Callback: `https://<tu-dominio>/api/v1/connections/calendar/callback`) |
 | `firebase-service-account.json` | `secrets/firebase-service-account.json` (referenciar con `FCM_SERVICE_ACCOUNT_JSON=/app/secrets/firebase-service-account.json` y descomentar el volumen en `deploy/docker-compose.yml`) | Opcional | Firebase Console → Project Settings → Service accounts → Generate new private key |
 | `google-services.json` | `frontend/android/app/google-services.json` | Opcional (solo push Android) | Firebase Console → Project Settings → Your apps → Android app |
@@ -70,7 +71,13 @@ Asistente personal autónomo y self-hosted para monitorear grupos ruidosos de Wh
 
 5. **Verificar salud:**
    ```bash
-   curl -fsS http://localhost:8080/healthz
+   curl -fsS http://localhost:8090/healthz
+   ```
+   *(Por defecto el `.env` local de este host usa `APP_PORT=8090`; en `.env.example` el default es `8080`.)*
+
+6. **Iniciar sesión WAHA `default` (si es primer arranque):**
+   ```bash
+   docker exec whatsapp-concierge sh -c 'curl -sS -X POST -H "Content-Type: application/json" -H "X-Api-Key: $WAHA_API_KEY" -d "{\"name\":\"default\"}" http://waha:3000/api/sessions/start'
    ```
 
 ### Opción B — Desarrollo Local (sin Docker)
