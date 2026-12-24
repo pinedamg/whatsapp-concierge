@@ -1,0 +1,100 @@
+version: "3"
+
+vars:
+  BACKEND_DIR: backend
+  FRONTEND_DIR: frontend
+  WEBUI_DIST_DIR: backend/internal/adapters/inbound/http/webui/dist
+  COMPOSE_FILE: deploy/docker-compose.yml
+  ENV_FILE: deploy/.env
+  SQLITE_PATH: '{{.SQLITE_PATH | default "./data/db/concierge.db"}}'
+  BACKUP_DIR: '{{.BACKUP_DIR | default "./data/backups"}}'
+  ML_MODEL_DIR: '{{.ML_MODEL_DIR | default "./data/models"}}'
+  ML_MODEL_NAME: '{{.ML_MODEL_NAME | default "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"}}'
+
+tasks:
+  backend:test:
+    desc: Run Go backend unit and race tests (CGO_ENABLED=0)
+    dir: "{{.BACKEND_DIR}}"
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - go vet ./...
+      - go test -race -count=1 ./...
+
+  backend:mutate:
+    desc: Run Go mutation testing with gremlins on internal/core (gate >= 70%)
+    dir: "{{.BACKEND_DIR}}"
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - gremlins unleash --threshold-efficacy=70 ./internal/core/...
+
+  backend:run:
+    desc: Run Go backend server locally
+    dir: "{{.BACKEND_DIR}}"
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - go run ./cmd/server
+
+  frontend:test:
+    desc: Run Flutter analyzer and tests
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - flutter analyze
+      - flutter test
+
+  frontend:mutate:
+    desc: Run Dart mutation tests and generate HTML report
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - dart run mutation_test --format=html
+
+  frontend:build-web:
+    desc: Build Flutter Web (WASM + release) and copy to Go embed dist/
+    cmds:
+      - cd {{.FRONTEND_DIR}} && flutter build web --release --wasm --web-content-hash
+      - rm -rf {{.WEBUI_DIST_DIR}}/*
+      - cp -r {{.FRONTEND_DIR}}/build/web/* {{.WEBUI_DIST_DIR}}/
+
+  frontend:build-apk:
+    desc: Build release Android APK
+    dir: "{{.FRONTEND_DIR}}"
+    cmds:
+      - flutter build apk --release
+
+  models:download:
+    desc: Download paraphrase-multilingual-MiniLM-L12-v2 model into ML_MODEL_DIR
+    cmds:
+      - mkdir -p "{{.ML_MODEL_DIR}}/paraphrase-multilingual-MiniLM-L12-v2"
+      - |
+        if command -v huggingface-cli >/dev/null 2>&1; then
+          huggingface-cli download "{{.ML_MODEL_NAME}}" \
+            --local-dir "{{.ML_MODEL_DIR}}/paraphrase-multilingual-MiniLM-L12-v2"
+        elif command -v hf >/dev/null 2>&1; then
+          hf download "{{.ML_MODEL_NAME}}" \
+            --local-dir "{{.ML_MODEL_DIR}}/paraphrase-multilingual-MiniLM-L12-v2"
+        else
+          echo "Install huggingface-cli (pip install huggingface_hub) to download {{.ML_MODEL_NAME}}" >&2
+          exit 1
+        fi
+
+  db:backup:
+    desc: Create atomic SQLite backup snapshot using VACUUM INTO
+    cmds:
+      - mkdir -p "{{.BACKUP_DIR}}"
+      - |
+        TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+        OUT="{{.BACKUP_DIR}}/concierge-${TIMESTAMP}.db"
+        sqlite3 "{{.SQLITE_PATH}}" "VACUUM INTO '${OUT}';"
+        echo "Backup created: ${OUT}"
+
+  compose:up:
+    desc: Start whatsapp-concierge and waha containers
+    cmds:
+      - docker compose -f "{{.COMPOSE_FILE}}" --env-file "{{.ENV_FILE}}" up -d
+
+  compose:down:
+    desc: Stop whatsapp-concierge and waha containers
+    cmds:
+      - docker compose -f "{{.COMPOSE_FILE}}" --env-file "{{.ENV_FILE}}" down

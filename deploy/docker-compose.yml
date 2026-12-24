@@ -1,0 +1,91 @@
+# WhatsApp Concierge v1 - Self-Hosted Docker Compose (Coolify & Traefik v3 ready)
+#
+# Coolify equivalent for SSE (text/event-stream) disabling compression/buffering:
+# - In Coolify -> Application -> General -> "Custom Labels" (Traefik v3), keep the
+#   labels on `whatsapp-concierge` below, OR configure the proxy/middleware to:
+#     1. Exclude `text/event-stream` from Gzip compression.
+#     2. Disable response buffering (`disableResponseBuffer: true` / `X-Accel-Buffering: no`).
+#     3. Set `writeTimeout: 0s` on the transport/entrypoint for SSE connections.
+# - Remember to keep `deploy.replicas: 1` (single SQLite WAL writer).
+
+services:
+  whatsapp-concierge:
+    image: ghcr.io/${GHCR_OWNER}/whatsapp-concierge:latest
+    container_name: whatsapp-concierge
+    restart: unless-stopped
+    depends_on:
+      - waha
+    deploy:
+      replicas: 1
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      APP_PORT: ${APP_PORT:-8080}
+      APP_API_TOKEN: ${APP_API_TOKEN}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      SQLITE_PATH: ${SQLITE_PATH:-/data/db/concierge.db}
+      ML_MODEL_DIR: ${ML_MODEL_DIR:-/data/models}
+      ML_MODEL_NAME: ${ML_MODEL_NAME:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      WAHA_BASE_URL: ${WAHA_BASE_URL:-http://waha:3000}
+      WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_WEBHOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
+      GOOGLE_OAUTH_REDIRECT_URL: ${GOOGLE_OAUTH_REDIRECT_URL}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - sqlite_data:/data/db
+      - ml_models:/data/models
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    labels:
+      - "traefik.enable=true"
+      # Standard service definition
+      - "traefik.http.services.whatsapp-concierge.loadbalancer.server.port=8080"
+      # SSE / streaming transport settings (no buffering, infinite write timeout)
+      - "traefik.http.services.whatsapp-concierge.loadbalancer.responseforwarding.flushinterval=-1"
+      - "traefik.http.middlewares.concierge-sse-headers.headers.customresponseheaders.X-Accel-Buffering=no"
+      - "traefik.http.middlewares.concierge-sse-headers.headers.customresponseheaders.Cache-Control=no-cache"
+      # Compress middleware excluding text/event-stream
+      - "traefik.http.middlewares.concierge-compress.compress.excludedcontenttypes=text/event-stream"
+      # Disable response buffering & write timeout for SSE (Traefik v3 / Coolify reference)
+      - "traefik.http.serversTransports.concierge-sse.forwardingTimeouts.responseHeaderTimeout=0s"
+      - "traefik.http.middlewares.concierge-buffering.buffering.disableResponseBuffer=true"
+      # Router rule (set your domain in Coolify or via TRAEFIK_HOST)
+      - "traefik.http.routers.whatsapp-concierge.rule=Host(`${APP_HOST:-localhost}`)"
+      - "traefik.http.routers.whatsapp-concierge.service=whatsapp-concierge"
+      - "traefik.http.routers.whatsapp-concierge.middlewares=concierge-compress,concierge-sse-headers,concierge-buffering"
+      # Dedicated SSE route bypasses compression completely
+      - "traefik.http.routers.whatsapp-concierge-sse.rule=Host(`${APP_HOST:-localhost}`) && PathPrefix(`/api/v1/events`)"
+      - "traefik.http.routers.whatsapp-concierge-sse.priority=100"
+      - "traefik.http.routers.whatsapp-concierge-sse.service=whatsapp-concierge"
+      - "traefik.http.routers.whatsapp-concierge-sse.middlewares=concierge-sse-headers,concierge-buffering"
+      # Note: configure Traefik entrypoint writeTimeout=0s in Coolify/static config:
+      #   --entrypoints.websecure.transport.respondingTimeouts.writeTimeout=0s
+
+  waha:
+    image: devlikeapro/waha:2026.9
+    container_name: waha
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WHATSAPP_API_KEY: ${WAHA_API_KEY}
+      WHATSAPP_HOOK_URL: http://whatsapp-concierge:8080/webhooks/waha
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY}
+      WHATSAPP_EVENTS_DOWNLOAD_MEDIA: "true"
+      WHATSAPP_EVENTS_DOWNLOAD_MEDIA_MIMETYPES: image/jpeg,image/png,image/webp
+    volumes:
+      - waha_sessions:/app/.sessions
+      - waha_media:/app/.media
+
+volumes:
+  sqlite_data:
+  ml_models:
+  waha_sessions:
+  waha_media:
