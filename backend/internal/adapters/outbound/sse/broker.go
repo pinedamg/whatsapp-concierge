@@ -25,6 +25,9 @@ var _ ports.EventPublisher = (*Broker)(nil)
 func NewBroker() *Broker {
 	replayer, _ := gosse.NewValidReplayer(10*time.Minute, true)
 	srv := &gosse.Server{
+		OnSession: func(_ http.ResponseWriter, _ *http.Request) ([]string, bool) {
+			return []string{defaultChannel}, true
+		},
 		Provider: &gosse.Joe{
 			Replayer: replayer,
 		},

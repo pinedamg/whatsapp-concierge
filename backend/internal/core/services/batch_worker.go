@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"whatsapp-concierge/backend/internal/core/domain"
@@ -43,8 +44,16 @@ type BatchWorker struct {
 	audits   ports.AuditRepository
 	queue    ports.JobQueue
 	filter   *HeuristicFilter
+	waha     ports.WhatsAppGateway
+	ocr      ports.OCRGateway
 	newID    func() string
 	now      func() time.Time
+}
+
+// SetMediaOCR configures optional Level 1 OCR extraction for incoming images.
+func (w *BatchWorker) SetMediaOCR(waha ports.WhatsAppGateway, ocr ports.OCRGateway) {
+	w.waha = waha
+	w.ocr = ocr
 }
 
 func NewBatchWorker(
@@ -121,6 +130,50 @@ func (w *BatchWorker) Ingest(ctx context.Context, in IncomingMessage) (BatchInge
 		return BatchIngestResult{Accepted: true, Noise: true}, nil
 	}
 
+	// Level 1 OCR: extract text from attached images before Level 2/3.
+	ocrText := ""
+	if in.HasImage && in.MediaURL != "" && w.waha != nil && w.ocr != nil {
+		if data, mime, dlErr := w.waha.DownloadMedia(ctx, in.MediaURL); dlErr == nil && len(data) > 0 {
+			if extracted, ocrErr := w.ocr.ExtractText(ctx, data, mime); ocrErr == nil {
+				ocrText = strings.TrimSpace(extracted)
+			}
+		}
+		if ocrText == "" && strings.TrimSpace(in.Body) == "" {
+			payload, _ := json.Marshal(map[string]any{
+				"waha_message_id": in.WAHAMessageID,
+				"has_image":       true,
+				"reason":          "ocr_empty",
+			})
+			msgID := in.ID
+			if msgID == "" {
+				msgID = w.newID()
+			}
+			_ = w.audits.Create(ctx, &domain.AuditLog{
+				ID:            w.newID(),
+				TraceID:       in.TraceID,
+				ChatID:        &chat.ID,
+				PipelineLevel: domain.PipelineLevel1OCR,
+				Status:        domain.AuditStatusDiscarded,
+				PayloadJSON:   string(payload),
+				CreatedAt:     w.now(),
+			})
+			_ = w.messages.Create(ctx, &domain.Message{
+				ID:            msgID,
+				WAHAMessageID: in.WAHAMessageID,
+				ChatID:        chat.ID,
+				SenderID:      in.SenderID,
+				SenderName:    in.SenderName,
+				Body:          in.Body,
+				HasImage:      in.HasImage,
+				IsFromMe:      in.IsFromMe,
+				IsHistory:     in.IsHistory,
+				Timestamp:     nonZeroTime(in.Timestamp, w.now()),
+				CreatedAt:     w.now(),
+			})
+			return BatchIngestResult{Accepted: true, Noise: true}, nil
+		}
+	}
+
 	batch, err := w.batches.GetOpenByChat(ctx, chat.ID)
 	createdBatch := false
 	if errors.Is(err, domain.ErrNotFound) {
@@ -161,6 +214,7 @@ func (w *BatchWorker) Ingest(ctx context.Context, in IncomingMessage) (BatchInge
 		SenderName:    in.SenderName,
 		Body:          in.Body,
 		HasImage:      in.HasImage,
+		OCRText:       ocrText,
 		IsFromMe:      in.IsFromMe,
 		IsHistory:     in.IsHistory,
 		Timestamp:     nonZeroTime(in.Timestamp, w.now()),

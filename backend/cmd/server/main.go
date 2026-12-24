@@ -13,8 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"maragu.dev/goqite/jobs"
-
 	httpapi "whatsapp-concierge/backend/internal/adapters/inbound/http"
 	"whatsapp-concierge/backend/internal/adapters/outbound/calendar"
 	"whatsapp-concierge/backend/internal/adapters/outbound/classifier"
@@ -34,12 +32,12 @@ import (
 )
 
 func main() {
-	log := logger.New(os.Stdout, slog.LevelInfo)
 	cfg, err := config.Load()
 	if err != nil {
-		log.Error("config load failed", "err", err)
+		logger.New(os.Stdout, slog.LevelInfo).Error("config load failed", "err", err)
 		os.Exit(1)
 	}
+	log := logger.New(os.Stdout, config.ParseLogLevel(cfg.LogLevel))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -73,7 +71,7 @@ func main() {
 
 	// Outbound gateways (FCM, Calendar, and ML model are 100% optional at startup)
 	wahaClient := waha.NewClient(cfg.WAHABaseURL, cfg.WAHAAPIKey)
-	_ = ocr.NewTesseractOCR(cfg.OCRBinary)
+	ocrGW := ocr.NewTesseractOCR(cfg.OCRBinary)
 	calGW := calendar.NewGoogleCalendarAdapter(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURL, settingsRepo, box)
 	pushGW, err := fcm.NewSender(ctx, cfg.FCMCredentialsFile, cfg.FCMProjectID, fcmRepo)
 	if err != nil {
@@ -135,6 +133,7 @@ func main() {
 	filter := services.NewHeuristicFilter()
 	scorer := services.NewDeterministicScorer(clf)
 	batchWorker := services.NewBatchWorker(chatRepo, batchRepo, msgRepo, auditRepo, queue, filter, trace.NewID)
+	batchWorker.SetMediaOCR(wahaClient, ocrGW)
 	pipelineSvc := services.NewPipelineService(services.PipelineDeps{
 		Categories:  catRepo,
 		Chats:       chatRepo,
@@ -161,15 +160,10 @@ func main() {
 	healthSvc := services.NewHealthService(wahaClient, getLLM, calGW, pushGW, cfg.WAHASession)
 
 	// Background goqite runners
-	batchRunner := jobs.NewRunner(jobs.NewRunnerOpts{
-		Queue: db.BatchQueue,
-		Log:   log,
+	go runQueueLoop(ctx, log, db, "batches", func(jCtx context.Context, jobID, body string) error {
+		return pipelineSvc.ProcessBatch(jCtx, body, jobID, trace.NewID())
 	})
-	_ = batchRunner
-	go runQueueLoop(ctx, log, db, "batches", func(jCtx context.Context, body string) error {
-		return pipelineSvc.ProcessBatch(jCtx, body, "", trace.NewID())
-	})
-	go runQueueLoop(ctx, log, db, "approvals", func(jCtx context.Context, body string) error {
+	go runQueueLoop(ctx, log, db, "approvals", func(jCtx context.Context, _, body string) error {
 		_, err := approvalSvc.ExecuteApproved(jCtx, body)
 		return err
 	})
@@ -191,6 +185,8 @@ func main() {
 		Box:                box,
 		WAHA:               wahaClient,
 		Calendar:           calGW,
+		Push:               pushGW,
+		Events:             sse,
 		SSE:                sse,
 		Health:             healthSvc,
 		BatchWorker:        batchWorker,
@@ -226,7 +222,7 @@ func main() {
 	_ = httpSrv.Shutdown(shutdownCtx)
 }
 
-func runQueueLoop(ctx context.Context, log *slog.Logger, db *sqlite.DB, kind string, fn func(context.Context, string) error) {
+func runQueueLoop(ctx context.Context, log *slog.Logger, db *sqlite.DB, kind string, fn func(context.Context, string, string) error) {
 	q := db.BatchQueue
 	if kind == "approvals" {
 		q = db.ApprovalQueue
@@ -242,8 +238,12 @@ func runQueueLoop(ctx context.Context, log *slog.Logger, db *sqlite.DB, kind str
 			if err != nil || msg == nil {
 				continue
 			}
-			if runErr := fn(ctx, string(msg.Body)); runErr != nil {
+			runErr := fn(ctx, string(msg.ID), string(msg.Body))
+			if runErr != nil {
 				log.Error("queue job failed", "queue", kind, "err", runErr)
+				if !errors.Is(runErr, domain.ErrNotFound) && !errors.Is(runErr, domain.ErrConflict) {
+					continue
+				}
 			}
 			_ = q.Delete(ctx, msg.ID)
 		}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -117,6 +118,12 @@ func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 	if err := s.d.Chats.Create(r.Context(), chat); err != nil {
 		writeDomainError(w, r, err)
 		return
+	}
+	if chat.HistoryDays > 0 && s.d.DiscoverySvc != nil && s.d.GetLLM != nil && s.d.GetLLM() != nil {
+		chatID := chat.ID
+		go func() {
+			_, _ = s.d.DiscoverySvc.RunDiscovery(context.Background(), chatID)
+		}()
 	}
 	writeJSON(w, http.StatusCreated, chat)
 }

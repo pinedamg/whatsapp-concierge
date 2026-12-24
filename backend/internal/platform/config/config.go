@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ type Config struct {
 func Load() (*Config, error) {
 	cfg := &Config{
 		ListenAddr:         envOrDefault("LISTEN_ADDR", ":8080"),
-		DBPath:             envOrDefault("DB_PATH", "/data/db/concierge.db"),
+		DBPath:             envFirstOrDefault([]string{"SQLITE_PATH", "DB_PATH"}, "/data/db/concierge.db"),
 		MLModelDir:         envOrDefault("ML_MODEL_DIR", "/data/models"),
 		PublicURL:          strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
 		AppAPIToken:        strings.TrimSpace(os.Getenv("APP_API_TOKEN")),
@@ -61,11 +62,11 @@ func Load() (*Config, error) {
 		WAHAWebhookHMACKey: strings.TrimSpace(os.Getenv("WAHA_WEBHOOK_HMAC_KEY")),
 		WAHABaseURL:        strings.TrimRight(envOrDefault("WAHA_BASE_URL", "http://waha:3000"), "/"),
 		WAHAAPIKey:         strings.TrimSpace(os.Getenv("WAHA_API_KEY")),
-		WAHASession:        envOrDefault("WAHA_SESSION", domain.DefaultWAHASession),
-		GoogleClientID:     strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_ID")),
-		GoogleClientSecret: strings.TrimSpace(os.Getenv("GOOGLE_CLIENT_SECRET")),
-		GoogleRedirectURL:  strings.TrimSpace(os.Getenv("GOOGLE_REDIRECT_URL")),
-		FCMCredentialsFile: strings.TrimSpace(os.Getenv("FCM_CREDENTIALS_FILE")),
+		WAHASession:        envFirstOrDefault([]string{"WAHA_SESSION_NAME", "WAHA_SESSION"}, domain.DefaultWAHASession),
+		GoogleClientID:     envFirstOrDefault([]string{"GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_CLIENT_ID"}, ""),
+		GoogleClientSecret: envFirstOrDefault([]string{"GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET"}, ""),
+		GoogleRedirectURL:  envFirstOrDefault([]string{"GOOGLE_OAUTH_REDIRECT_URL", "GOOGLE_REDIRECT_URL"}, ""),
+		FCMCredentialsFile: envFirstOrDefault([]string{"FCM_SERVICE_ACCOUNT_JSON", "FCM_CREDENTIALS_FILE"}, ""),
 		FCMProjectID:       strings.TrimSpace(os.Getenv("FCM_PROJECT_ID")),
 		LLMProvider:        strings.TrimSpace(os.Getenv("LLM_PROVIDER")),
 		LLMModel:           strings.TrimSpace(os.Getenv("LLM_MODEL")),
@@ -74,7 +75,7 @@ func Load() (*Config, error) {
 		OCRBinary:          envOrDefault("OCR_BINARY", "tesseract"),
 		LogLevel:           envOrDefault("LOG_LEVEL", "info"),
 	}
-	if p := os.Getenv("PORT"); p != "" {
+	if p := envFirstOrDefault([]string{"APP_PORT", "PORT"}, ""); p != "" {
 		port, err := strconv.Atoi(p)
 		if err != nil || port <= 0 || port > 65535 {
 			return nil, fmt.Errorf("invalid PORT: %q", p)
@@ -117,9 +118,32 @@ func (c *Config) HasFCM() bool {
 	return c.FCMCredentialsFile != ""
 }
 
+// ParseLogLevel converts a string log level into slog.Level.
+func ParseLogLevel(s string) slog.Level {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
 func envOrDefault(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
+	}
+	return fallback
+}
+
+func envFirstOrDefault(keys []string, fallback string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
 	}
 	return fallback
 }

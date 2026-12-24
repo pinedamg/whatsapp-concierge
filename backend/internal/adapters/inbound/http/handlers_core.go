@@ -34,14 +34,15 @@ func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
 	var env struct {
 		Event   string `json:"event"`
 		Payload struct {
-			ID         string `json:"id"`
-			From       string `json:"from"`
+			ID          string `json:"id"`
+			From        string `json:"from"`
 			Participant string `json:"participant"`
-			Body       string `json:"body"`
-			FromMe     bool   `json:"fromMe"`
-			HasMedia   bool   `json:"hasMedia"`
-			Timestamp  int64  `json:"timestamp"`
-			Media      *struct {
+			Body        string `json:"body"`
+			FromMe      bool   `json:"fromMe"`
+			HasMedia    bool   `json:"hasMedia"`
+			Timestamp   int64  `json:"timestamp"`
+			Status      string `json:"status"`
+			Media       *struct {
 				URL      string `json:"url"`
 				Mimetype string `json:"mimetype"`
 			} `json:"media"`
@@ -50,39 +51,77 @@ func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
 			} `json:"_data"`
 		} `json:"payload"`
 	}
-	if err := json.Unmarshal(raw, &env); err == nil && env.Payload.ID != "" && env.Payload.From != "" {
-		ts := time.Now().UTC()
-		if env.Payload.Timestamp > 0 {
-			ts = time.Unix(env.Payload.Timestamp, 0).UTC()
-		}
-		sender := env.Payload.Participant
-		if sender == "" {
-			sender = env.Payload.From
-		}
-		senderName := ""
-		if env.Payload.Data != nil {
-			senderName = env.Payload.Data.NotifyName
-		}
-		mediaURL := ""
-		hasImage := false
-		if env.Payload.HasMedia && env.Payload.Media != nil {
-			if env.Payload.Media.Mimetype == "" || env.Payload.Media.Mimetype == "image/jpeg" || env.Payload.Media.Mimetype == "image/png" || env.Payload.Media.Mimetype == "image/webp" {
-				hasImage = true
-				mediaURL = env.Payload.Media.URL
+	if err := json.Unmarshal(raw, &env); err == nil {
+		if env.Event == "session.status" {
+			if env.Payload.Status == "STOPPED" || env.Payload.Status == "FAILED" {
+				if s.d.Events != nil {
+					data, _ := json.Marshal(map[string]string{
+						"component": "waha",
+						"status":    domain.HealthDisconnected,
+					})
+					s.d.Events.Publish(domain.SSEEvent{
+						ID:   trace.NewID(),
+						Type: domain.SSEEventHealthChanged,
+						Data: string(data),
+					})
+				}
+				if s.d.Push != nil && s.d.Push.IsEnabled() {
+					_ = s.d.Push.SendToAll(r.Context(), ports.PushMessage{
+						Title: "WhatsApp desconectado",
+						Body:  "Reconectá la sesión desde Ajustes → Conexiones.",
+						Data:  map[string]string{"type": "waha_disconnected"},
+					})
+				}
+			} else if env.Payload.Status == "WORKING" && s.d.Events != nil {
+				data, _ := json.Marshal(map[string]string{
+					"component": "waha",
+					"status":    domain.HealthConnected,
+				})
+				s.d.Events.Publish(domain.SSEEvent{
+					ID:   trace.NewID(),
+					Type: domain.SSEEventHealthChanged,
+					Data: string(data),
+				})
 			}
+			writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+			return
 		}
-		_, _ = s.d.BatchWorker.Ingest(r.Context(), services.IncomingMessage{
-			WAHAMessageID: env.Payload.ID,
-			WAHAChatID:    env.Payload.From,
-			SenderID:      sender,
-			SenderName:    senderName,
-			Body:          env.Payload.Body,
-			HasImage:      hasImage,
-			MediaURL:      mediaURL,
-			IsFromMe:      env.Payload.FromMe,
-			Timestamp:     ts,
-			TraceID:       trace.FromContext(r.Context()),
-		})
+
+		isMessageEvent := env.Event == "" || env.Event == "message" || env.Event == "message.any"
+		if isMessageEvent && s.d.BatchWorker != nil && env.Payload.ID != "" && env.Payload.From != "" {
+			ts := time.Now().UTC()
+			if env.Payload.Timestamp > 0 {
+				ts = time.Unix(env.Payload.Timestamp, 0).UTC()
+			}
+			sender := env.Payload.Participant
+			if sender == "" {
+				sender = env.Payload.From
+			}
+			senderName := ""
+			if env.Payload.Data != nil {
+				senderName = env.Payload.Data.NotifyName
+			}
+			mediaURL := ""
+			hasImage := false
+			if env.Payload.HasMedia && env.Payload.Media != nil {
+				if env.Payload.Media.Mimetype == "" || env.Payload.Media.Mimetype == "image/jpeg" || env.Payload.Media.Mimetype == "image/png" || env.Payload.Media.Mimetype == "image/webp" {
+					hasImage = true
+					mediaURL = env.Payload.Media.URL
+				}
+			}
+			_, _ = s.d.BatchWorker.Ingest(r.Context(), services.IncomingMessage{
+				WAHAMessageID: env.Payload.ID,
+				WAHAChatID:    env.Payload.From,
+				SenderID:      sender,
+				SenderName:    senderName,
+				Body:          env.Payload.Body,
+				HasImage:      hasImage,
+				MediaURL:      mediaURL,
+				IsFromMe:      env.Payload.FromMe,
+				Timestamp:     ts,
+				TraceID:       trace.FromContext(r.Context()),
+			})
+		}
 	}
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
@@ -94,7 +133,41 @@ func (s *Server) handleDashPending(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
+	type approvalCardDTO struct {
+		domain.ApprovalRequest
+		RuleName     string `json:"rule_name"`
+		ChatName     string `json:"chat_name"`
+		CategoryName string `json:"category_name"`
+		Title        string `json:"title"`
+		Summary      string `json:"summary"`
+	}
+	out := make([]approvalCardDTO, 0, len(items))
+	for _, a := range items {
+		dto := approvalCardDTO{ApprovalRequest: a}
+		if s.d.Threads != nil {
+			if t, err := s.d.Threads.GetByID(r.Context(), a.ThreadID); err == nil {
+				dto.Title = t.Title
+				dto.Summary = t.Summary
+				if s.d.Chats != nil {
+					if c, err := s.d.Chats.GetByID(r.Context(), t.ChatID); err == nil {
+						dto.ChatName = c.Name
+					}
+				}
+				if s.d.Categories != nil {
+					if cat, err := s.d.Categories.GetByID(r.Context(), t.CategoryID); err == nil {
+						dto.CategoryName = cat.Name
+					}
+				}
+			}
+		}
+		if a.RuleID != nil && *a.RuleID != "" && s.d.Rules != nil {
+			if rule, err := s.d.Rules.GetByID(r.Context(), *a.RuleID); err == nil {
+				dto.RuleName = rule.Name
+			}
+		}
+		out = append(out, dto)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "count": len(out)})
 }
 
 func (s *Server) handleCategoryThreads(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +178,23 @@ func (s *Server) handleCategoryThreads(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	type threadCardDTO struct {
+		domain.Thread
+		ChatName string `json:"chat_name"`
+	}
+	out := make([]threadCardDTO, 0, len(items))
+	chatNames := make(map[string]string)
+	for _, t := range items {
+		name := chatNames[t.ChatID]
+		if name == "" && s.d.Chats != nil {
+			if c, err := s.d.Chats.GetByID(r.Context(), t.ChatID); err == nil {
+				name = c.Name
+				chatNames[t.ChatID] = name
+			}
+		}
+		out = append(out, threadCardDTO{Thread: t, ChatName: name})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
 func (s *Server) handleThreadMessages(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +215,20 @@ func (s *Server) handleThreadMessages(w http.ResponseWriter, r *http.Request) {
 			IsKeyMessage: meta[m.ID].IsKeyMessage,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "rule_name": ""})
+	ruleName := ""
+	if s.d.Approvals != nil && s.d.Rules != nil {
+		if pending, err := s.d.Approvals.ListPending(r.Context()); err == nil {
+			for _, a := range pending {
+				if a.ThreadID == threadID && a.RuleID != nil && *a.RuleID != "" {
+					if rule, err := s.d.Rules.GetByID(r.Context(), *a.RuleID); err == nil {
+						ruleName = rule.Name
+					}
+					break
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "rule_name": ruleName})
 }
 
 func (s *Server) handleThreadReply(w http.ResponseWriter, r *http.Request) {

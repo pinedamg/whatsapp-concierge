@@ -273,7 +273,11 @@ func (p *PipelineService) processThreadGroup(
 		_ = p.d.Push.SendToAll(ctx, ports.PushMessage{
 			Title: thread.Title,
 			Body:  thread.Summary,
-			Data:  map[string]string{"approval_id": approval.ID, "thread_id": thread.ID},
+			Data: map[string]string{
+				"type":        "approval",
+				"approval_id": approval.ID,
+				"thread_id":   thread.ID,
+			},
 		})
 	}
 	p.recordAudit(ctx, traceID, chat.ID, batch.ID, ruleIDPtr, domain.AuditStatusPending, map[string]any{"thread_id": thread.ID, "approval_id": approval.ID}, &wStr, &conf, llmOutPtr, "approval_created:"+fallSafeReason)

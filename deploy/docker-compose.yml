@@ -20,6 +20,8 @@ services:
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:
+      PORT: "8080"
+      LISTEN_ADDR: ":8080"
       APP_PORT: ${APP_PORT:-8080}
       APP_API_TOKEN: ${APP_API_TOKEN}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
@@ -34,10 +36,17 @@ services:
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
       GOOGLE_OAUTH_REDIRECT_URL: ${GOOGLE_OAUTH_REDIRECT_URL}
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      LLM_MODEL: ${LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY}
+      LLM_BASE_URL: ${LLM_BASE_URL}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - sqlite_data:/data/db
       - ml_models:/data/models
+      # Uncomment if using Firebase Cloud Messaging (place firebase-service-account.json in ./secrets/)
+      # - ../secrets:/app/secrets:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
       interval: 30s

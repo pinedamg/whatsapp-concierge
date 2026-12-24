@@ -31,6 +31,8 @@ type ServerDeps struct {
 
 	WAHA     ports.WhatsAppGateway
 	Calendar ports.CalendarGateway
+	Push     ports.PushGateway
+	Events   ports.EventPublisher
 	SSE      http.Handler
 
 	Health       *services.HealthService
