@@ -13,6 +13,7 @@ type WhatsAppGateway interface {
 	CheckConnection(ctx context.Context, sessionName string) (bool, error)
 	GetQR(ctx context.Context, sessionName string) (qrBase64 string, status string, err error)
 	ListChats(ctx context.Context, sessionName string) ([]domain.WAHAChatSummary, error)
+	ListMessages(ctx context.Context, sessionName, chatID string, limit int) ([]domain.WAHAHistoryMessage, error)
 	SendSeen(ctx context.Context, sessionName, chatID string) error
 	SendText(ctx context.Context, sessionName, chatID, text, replyToMessageID string) error
 	DownloadMedia(ctx context.Context, mediaURL string) (data []byte, mimeType string, err error)

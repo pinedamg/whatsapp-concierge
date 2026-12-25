@@ -101,3 +101,28 @@ func TestListGeminiModelsFiltersAndEnrichesLimits(t *testing.T) {
 		t.Fatalf("unexpected second model: %+v", models[1])
 	}
 }
+
+func TestSanitizeGeminiSchema(t *testing.T) {
+	schema, err := llm.ReflectSchema[domain.DiscoveryProposal]()
+	if err != nil {
+		t.Fatalf("ReflectSchema error: %v", err)
+	}
+	clean, ok := llm.SanitizeGeminiSchema(schema).(map[string]any)
+	if !ok {
+		t.Fatalf("expected map[string]any")
+	}
+	for _, forbidden := range []string{"$schema", "$id", "$defs", "additionalProperties"} {
+		if _, exists := clean[forbidden]; exists {
+			t.Fatalf("expected forbidden key %q stripped from root schema", forbidden)
+		}
+	}
+	props, ok := clean["properties"].(map[string]any)
+	if !ok || props["topics"] == nil {
+		t.Fatalf("expected topics property preserved: %+v", clean)
+	}
+	topics, _ := props["topics"].(map[string]any)
+	items, _ := topics["items"].(map[string]any)
+	if _, exists := items["additionalProperties"]; exists {
+		t.Fatalf("expected nested additionalProperties stripped from topics.items")
+	}
+}

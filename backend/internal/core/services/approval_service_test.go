@@ -40,6 +40,9 @@ func (s *stubWAHA) GetQR(_ context.Context, _ string) (string, string, error) {
 func (s *stubWAHA) ListChats(_ context.Context, _ string) ([]domain.WAHAChatSummary, error) {
 	return nil, nil
 }
+func (s *stubWAHA) ListMessages(_ context.Context, _, _ string, _ int) ([]domain.WAHAHistoryMessage, error) {
+	return nil, nil
+}
 func (s *stubWAHA) SendSeen(_ context.Context, _, _ string) error { return nil }
 func (s *stubWAHA) SendText(_ context.Context, _, _, text, _ string) error {
 	s.sentTexts = append(s.sentTexts, text)

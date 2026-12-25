@@ -104,6 +104,7 @@ func (s *Server) buildRouter() http.Handler {
 	api.HandleFunc("DELETE /api/v1/chats/{id}", s.handleDeleteChat)
 	api.HandleFunc("POST /api/v1/chats/refresh", s.handleRefreshChats)
 	api.HandleFunc("POST /api/v1/chats/{id}/discovery/apply", s.handleDiscoveryApply)
+	api.HandleFunc("POST /api/v1/chats/{id}/discovery/retry", s.handleDiscoveryRetry)
 
 	api.HandleFunc("GET /api/v1/rules", s.handleListRules)
 	api.HandleFunc("POST /api/v1/rules", s.handleCreateRule)

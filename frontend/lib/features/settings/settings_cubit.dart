@@ -201,6 +201,17 @@ class SettingsCubit extends Cubit<SettingsState> {
     }
   }
 
+  Future<void> retryDiscovery(String chatId) async {
+    try {
+      updateDiscoveryStatus(chatId, 'analyzing');
+      await _configRepo.retryDiscovery(chatId);
+      emit(state.copyWith(feedbackMessage: 'Analizando historial del chat...'));
+    } catch (e) {
+      updateDiscoveryStatus(chatId, 'failed');
+      emit(state.copyWith(errorMessage: _msg(e)));
+    }
+  }
+
   Future<void> createRule(RuleDto rule) async {
     try {
       await _configRepo.createRule(rule);

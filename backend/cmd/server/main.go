@@ -156,6 +156,7 @@ func main() {
 	})
 	approvalSvc := services.NewApprovalService(approvalRepo, threadRepo, chatRepo, correctionRepo, queue, wahaClient, calGW, sse, cfg.WAHASession, trace.NewID)
 	discoverySvc := services.NewDiscoveryService(chatRepo, msgRepo, ruleRepo, getLLM, sse, trace.NewID)
+	discoverySvc.SetHistorySource(wahaClient, cfg.WAHASession)
 	dryRunSvc := services.NewDryRunService(ruleRepo, chatRepo, msgRepo, filter, scorer)
 	healthSvc := services.NewHealthService(wahaClient, getLLM, calGW, pushGW, cfg.WAHASession)
 

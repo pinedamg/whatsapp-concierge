@@ -126,6 +126,17 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               child: const Text('Ver propuesta'),
                             ),
+                          if (chat.discoveryStatus == 'failed' ||
+                              (chat.discoveryStatus == 'idle' &&
+                                  chat.historyDays > 0))
+                            TextButton(
+                              onPressed: () => cubit.retryDiscovery(chat.id),
+                              child: Text(
+                                chat.discoveryStatus == 'failed'
+                                    ? 'Reintentar'
+                                    : 'Analizar',
+                              ),
+                            ),
                           IconButton(
                             icon: const Icon(Icons.delete_outline),
                             onPressed: () => cubit.deleteChat(chat.id),

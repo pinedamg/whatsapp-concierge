@@ -39,6 +39,8 @@ abstract final class ApiEndpoints {
   static const String chatsRefresh = '$apiPrefix/chats/refresh';
   static String chatDiscoveryApply(String id) =>
       '$apiPrefix/chats/$id/discovery/apply';
+  static String chatDiscoveryRetry(String id) =>
+      '$apiPrefix/chats/$id/discovery/retry';
 
   // Rules & dry run
   static const String rules = '$apiPrefix/rules';

@@ -122,7 +122,9 @@ func (s *Server) handleCreateChat(w http.ResponseWriter, r *http.Request) {
 	if chat.HistoryDays > 0 && s.d.DiscoverySvc != nil && s.d.GetLLM != nil && s.d.GetLLM() != nil {
 		chatID := chat.ID
 		go func() {
-			_, _ = s.d.DiscoverySvc.RunDiscovery(context.Background(), chatID)
+			if _, err := s.d.DiscoverySvc.RunDiscovery(context.Background(), chatID); err != nil && s.d.Logger != nil {
+				s.d.Logger.Error("discovery failed", "chat_id", chatID, "err", err)
+			}
 		}()
 	}
 	writeJSON(w, http.StatusCreated, chat)
@@ -199,6 +201,22 @@ func (s *Server) handleDiscoveryApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "applied"})
+}
+
+func (s *Server) handleDiscoveryRetry(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.d.Chats.GetByID(r.Context(), id); err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	if s.d.DiscoverySvc != nil {
+		go func() {
+			if _, err := s.d.DiscoverySvc.RunDiscovery(context.Background(), id); err != nil && s.d.Logger != nil {
+				s.d.Logger.Error("discovery retry failed", "chat_id", id, "err", err)
+			}
+		}()
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": domain.DiscoveryStatusAnalyzing})
 }
 
 func (s *Server) handleListRules(w http.ResponseWriter, r *http.Request) {

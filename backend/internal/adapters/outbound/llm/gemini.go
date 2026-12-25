@@ -106,11 +106,8 @@ func (g *GeminiAdapter) complete(ctx context.Context, sys, usr string, schema ma
 		},
 		"generationConfig": map[string]any{
 			"responseMimeType": "application/json",
-			"responseSchema":   schema,
+			"responseSchema":   SanitizeGeminiSchema(schema),
 			"maxOutputTokens":  domain.LLMMaxOutputTokens,
-			"thinkingConfig": map[string]any{
-				"thinkingLevel": "low",
-			},
 		},
 	}
 	resp, err := g.doRequest(ctx, body)
@@ -184,4 +181,29 @@ func (g *GeminiAdapter) doSingleRequest(ctx context.Context, payload map[string]
 		return nil, fmt.Errorf("gemini decode: %w", err)
 	}
 	return &out, nil
+}
+
+// SanitizeGeminiSchema strips JSON Schema keywords rejected by Gemini v1beta responseSchema.
+func SanitizeGeminiSchema(node any) any {
+	switch v := node.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, val := range v {
+			switch k {
+			case "$schema", "$id", "$defs", "additionalProperties":
+				continue
+			default:
+				out[k] = SanitizeGeminiSchema(val)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, val := range v {
+			out[i] = SanitizeGeminiSchema(val)
+		}
+		return out
+	default:
+		return node
+	}
 }

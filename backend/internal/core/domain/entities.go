@@ -213,6 +213,17 @@ type WAHAChatSummary struct {
 	LastMessagePreview string     `json:"last_message_preview,omitempty"`
 }
 
+// WAHAHistoryMessage is a historical message fetched from WAHA for discovery/dry-run.
+type WAHAHistoryMessage struct {
+	WAHAMessageID string
+	SenderID      string
+	SenderName    string
+	Body          string
+	HasImage      bool
+	IsFromMe      bool
+	Timestamp     time.Time
+}
+
 // ScoreBreakdown holds Level 2 deterministic scoring weights.
 type ScoreBreakdown struct {
 	KeywordScore  float64 `json:"keyword_score"`

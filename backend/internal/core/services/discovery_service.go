@@ -3,7 +3,9 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
+	"time"
 
 	"whatsapp-concierge/backend/internal/core/domain"
 	"whatsapp-concierge/backend/internal/core/ports"
@@ -22,12 +24,23 @@ type DiscoveryApplyInput struct {
 
 // DiscoveryService handles initial group discovery and applying proposed rules.
 type DiscoveryService struct {
-	chats    ports.ChatRepository
-	messages ports.MessageRepository
-	rules    ports.RuleRepository
-	llm      func() ports.LLMGateway
-	events   ports.EventPublisher
-	newID    func() string
+	chats       ports.ChatRepository
+	messages    ports.MessageRepository
+	rules       ports.RuleRepository
+	llm         func() ports.LLMGateway
+	events      ports.EventPublisher
+	waha        ports.WhatsAppGateway
+	sessionName string
+	newID       func() string
+}
+
+// SetHistorySource attaches WAHA to pull historical messages (is_history=true) for discovery.
+func (s *DiscoveryService) SetHistorySource(waha ports.WhatsAppGateway, sessionName string) {
+	s.waha = waha
+	if sessionName == "" {
+		sessionName = domain.DefaultWAHASession
+	}
+	s.sessionName = sessionName
 }
 
 func NewDiscoveryService(
@@ -65,11 +78,39 @@ func (s *DiscoveryService) RunDiscovery(ctx context.Context, chatID string) (*do
 		return nil, domain.ErrLLMNotConfigured
 	}
 
+	if chat.HistoryDays > 0 && s.waha != nil {
+		if history, hErr := s.waha.ListMessages(ctx, s.sessionName, chat.WAHAChatID, 100); hErr == nil {
+			cutoff := time.Now().UTC().AddDate(0, 0, -chat.HistoryDays)
+			for _, hm := range history {
+				if hm.Timestamp.Before(cutoff) {
+					continue
+				}
+				err := s.messages.Create(ctx, &domain.Message{
+					ID:            s.newID(),
+					WAHAMessageID: hm.WAHAMessageID,
+					ChatID:        chat.ID,
+					SenderID:      hm.SenderID,
+					SenderName:    hm.SenderName,
+					Body:          hm.Body,
+					HasImage:      hm.HasImage,
+					IsFromMe:      hm.IsFromMe,
+					IsHistory:     true,
+					Timestamp:     hm.Timestamp,
+					CreatedAt:     time.Now().UTC(),
+				})
+				if err != nil && !errors.Is(err, domain.ErrDuplicate) {
+					continue
+				}
+			}
+		}
+	}
+
 	msgs, err := s.messages.ListRecentByChat(ctx, chatID, 100)
 	if err != nil {
 		return nil, err
 	}
 	var sb strings.Builder
+	count := 0
 	for _, m := range msgs {
 		if strings.TrimSpace(m.Body) == "" {
 			continue
@@ -77,6 +118,10 @@ func (s *DiscoveryService) RunDiscovery(ctx context.Context, chatID string) (*do
 		sb.WriteString("- ")
 		sb.WriteString(m.Body)
 		sb.WriteByte('\n')
+		count++
+		if count >= 60 {
+			break
+		}
 	}
 
 	proposal, raw, err := s.llm().Discover(ctx, chat.Name, sb.String())

@@ -132,6 +132,16 @@ class ConfigRepository {
     }
   }
 
+  Future<void> retryDiscovery(String chatId) async {
+    try {
+      await _api.dio.post<Map<String, dynamic>>(
+        ApiEndpoints.chatDiscoveryRetry(chatId),
+      );
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
   // Rules
   Future<List<RuleDto>> getRules() async {
     try {

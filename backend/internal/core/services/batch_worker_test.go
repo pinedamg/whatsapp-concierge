@@ -174,6 +174,9 @@ func (f *fakeWAHA) GetQR(_ context.Context, _ string) (string, string, error) {
 func (f *fakeWAHA) ListChats(_ context.Context, _ string) ([]domain.WAHAChatSummary, error) {
 	return nil, nil
 }
+func (f *fakeWAHA) ListMessages(_ context.Context, _, _ string, _ int) ([]domain.WAHAHistoryMessage, error) {
+	return nil, nil
+}
 func (f *fakeWAHA) SendSeen(_ context.Context, _, _ string) error { return nil }
 func (f *fakeWAHA) SendText(_ context.Context, _, _, text, _ string) error {
 	f.sent = append(f.sent, text)

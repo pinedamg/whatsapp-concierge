@@ -129,3 +129,78 @@ func cleanChatDisplayName(name, rawID string) string {
 	}
 	return rawID
 }
+
+// ListMessages fetches recent historical messages for a chat from WAHA (used for discovery/dry-run).
+func (c *Client) ListMessages(ctx context.Context, sessionName, chatID string, limit int) ([]domain.WAHAHistoryMessage, error) {
+	session := resolveSession(sessionName)
+	if limit <= 0 {
+		limit = 100
+	}
+	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/chats/%s/messages?limit=%d", session, chatID, limit), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		data, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("waha messages HTTP %d: %s", resp.StatusCode, string(data))
+	}
+	var raw []struct {
+		ID          string `json:"id"`
+		Timestamp   int64  `json:"timestamp"`
+		From        string `json:"from"`
+		Participant string `json:"participant"`
+		FromMe      bool   `json:"fromMe"`
+		Body        string `json:"body"`
+		HasMedia    bool   `json:"hasMedia"`
+		Media       *struct {
+			Mimetype string `json:"mimetype"`
+		} `json:"media"`
+		Data *struct {
+			Info *struct {
+				PushName string `json:"PushName"`
+			} `json:"Info"`
+			NotifyName string `json:"notifyName"`
+		} `json:"_data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, err
+	}
+	out := make([]domain.WAHAHistoryMessage, 0, len(raw))
+	for _, m := range raw {
+		if m.ID == "" {
+			continue
+		}
+		ts := time.Now().UTC()
+		if m.Timestamp > 0 {
+			ts = time.Unix(m.Timestamp, 0).UTC()
+		}
+		sender := m.Participant
+		if sender == "" {
+			sender = m.From
+		}
+		senderName := ""
+		if m.Data != nil {
+			if m.Data.Info != nil && m.Data.Info.PushName != "" {
+				senderName = m.Data.Info.PushName
+			} else if m.Data.NotifyName != "" {
+				senderName = m.Data.NotifyName
+			}
+		}
+		hasImage := m.HasMedia && m.Media != nil && strings.HasPrefix(m.Media.Mimetype, "image/")
+		out = append(out, domain.WAHAHistoryMessage{
+			WAHAMessageID: m.ID,
+			SenderID:      sender,
+			SenderName:    senderName,
+			Body:          strings.TrimSpace(m.Body),
+			HasImage:      hasImage,
+			IsFromMe:      m.FromMe,
+			Timestamp:     ts,
+		})
+	}
+	return out, nil
+}
