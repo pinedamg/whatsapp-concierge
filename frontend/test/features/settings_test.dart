@@ -56,4 +56,51 @@ void main() {
       expect(cubit.state.lastDryRunRuleId, 'rule-1');
     },
   );
+
+  group('ChatDto.fromJson discovery proposal parsing', () {
+    test('parses discovery_proposal_json string', () {
+      final dto = ChatDto.fromJson({
+        'id': 'c1',
+        'waha_chat_id': '123@g.us',
+        'category_id': 'cat1',
+        'name': 'Padel San Ramon',
+        'history_days': 10,
+        'discovery_status': 'ready',
+        'discovery_proposal_json':
+            '{"group_summary":"Partidos","topics":[{"name":"Reserva","suggested_action":"autonomous","keywords":["cancha"],"extra_instructions":"Extra"}],"noise_examples":["ok"]}',
+      });
+      expect(dto.discoveryProposal, isNotNull);
+      expect(dto.discoveryProposal!.groupSummary, 'Partidos');
+      expect(dto.discoveryProposal!.topics.length, 1);
+      expect(dto.discoveryProposal!.topics.first.name, 'Reserva');
+      expect(dto.discoveryProposal!.topics.first.suggestedAction, 'autonomous');
+      expect(dto.discoveryProposal!.noiseExamples, ['ok']);
+    });
+
+    test('parses discovery_proposal map fallback', () {
+      final dto = ChatDto.fromJson({
+        'id': 'c2',
+        'discovery_status': 'ready',
+        'discovery_proposal': {
+          'group_summary': 'Map summary',
+          'topics': [],
+          'noise_examples': ['hola'],
+        },
+      });
+      expect(dto.discoveryProposal, isNotNull);
+      expect(dto.discoveryProposal!.groupSummary, 'Map summary');
+      expect(dto.discoveryProposal!.noiseExamples, ['hola']);
+    });
+
+    test('returns null on null, empty string, or invalid JSON', () {
+      for (final raw in [null, '', '   ', '{invalid']) {
+        final dto = ChatDto.fromJson({
+          'id': 'c3',
+          'discovery_status': 'ready',
+          'discovery_proposal_json': raw,
+        });
+        expect(dto.discoveryProposal, isNull);
+      }
+    });
+  });
 }

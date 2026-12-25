@@ -104,47 +104,57 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-                for (final chat in state.chats)
-                  Card(
-                    margin:
-                        const EdgeInsets.only(bottom: AppConstants.spaceSm),
-                    child: ListTile(
-                      title: Text(chat.name),
-                      subtitle: Text(
-                        'Historial: ${chat.historyDays} días · ${chat.discoveryStatus == 'analyzing' ? 'Analizando...' : chat.discoveryStatus}',
-                      ),
-                      trailing: Wrap(
-                        spacing: AppConstants.spaceXs,
-                        children: [
-                          if (chat.discoveryStatus == 'ready' &&
-                              chat.discoveryProposal != null)
-                            TextButton(
-                              onPressed: () => showDiscoveryDialog(
-                                context,
-                                cubit,
-                                chat,
-                              ),
-                              child: const Text('Ver propuesta'),
-                            ),
-                          if (chat.discoveryStatus == 'failed' ||
-                              (chat.discoveryStatus == 'idle' &&
-                                  chat.historyDays > 0))
-                            TextButton(
-                              onPressed: () => cubit.retryDiscovery(chat.id),
-                              child: Text(
-                                chat.discoveryStatus == 'failed'
-                                    ? 'Reintentar'
-                                    : 'Analizar',
-                              ),
-                            ),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => cubit.deleteChat(chat.id),
+                for (final chat in state.chats) ...[
+                  Builder(
+                    builder: (context) {
+                      final hasProposal = chat.discoveryStatus == 'ready' &&
+                          chat.discoveryProposal != null;
+                      return Card(
+                        margin:
+                            const EdgeInsets.only(bottom: AppConstants.spaceSm),
+                        child: ListTile(
+                          onTap: hasProposal
+                              ? () => showDiscoveryDialog(context, cubit, chat)
+                              : null,
+                          title: Text(chat.name),
+                          subtitle: Text(
+                            'Historial: ${chat.historyDays} días · ${_discoveryLabel(chat.discoveryStatus)}',
                           ),
-                        ],
-                      ),
-                    ),
+                          trailing: Wrap(
+                            spacing: AppConstants.spaceXs,
+                            children: [
+                              if (hasProposal)
+                                FilledButton.tonal(
+                                  onPressed: () => showDiscoveryDialog(
+                                    context,
+                                    cubit,
+                                    chat,
+                                  ),
+                                  child: const Text('Ver propuesta'),
+                                ),
+                              if (chat.discoveryStatus == 'failed' ||
+                                  (chat.discoveryStatus == 'idle' &&
+                                      chat.historyDays > 0))
+                                TextButton(
+                                  onPressed: () =>
+                                      cubit.retryDiscovery(chat.id),
+                                  child: Text(
+                                    chat.discoveryStatus == 'failed'
+                                        ? 'Reintentar'
+                                        : 'Analizar',
+                                  ),
+                                ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => cubit.deleteChat(chat.id),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
+                ],
                 const SizedBox(height: AppConstants.spaceLg),
                 _SectionHeader(
                   title: 'Reglas',
@@ -189,6 +199,21 @@ class _SettingsPageState extends State<SettingsPage> {
         );
       },
     );
+  }
+}
+
+String _discoveryLabel(String status) {
+  switch (status) {
+    case 'analyzing':
+      return 'Analizando historial...';
+    case 'ready':
+      return 'Propuesta lista';
+    case 'failed':
+      return 'Error al analizar';
+    case 'idle':
+      return 'Sin analizar';
+    default:
+      return status;
   }
 }
 

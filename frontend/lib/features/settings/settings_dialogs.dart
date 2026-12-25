@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/models.dart';
+import '../dash/dash_labels.dart';
 import 'settings_cubit.dart';
 
 export 'add_chat_dialog.dart';
@@ -192,35 +193,57 @@ Future<void> showDiscoveryDialog(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
         title: Text('Propuesta: ${chat.name}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(proposal.groupSummary),
-              const SizedBox(height: AppConstants.spaceMd),
-              for (var i = 0; i < topics.length; i++)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: topics[i].selected,
-                  title: Text(topics[i].name),
-                  subtitle: Text(topics[i].keywords.join(', ')),
-                  onChanged: (v) => setState(() {
-                    topics[i] = topics[i].copyWith(selected: v ?? false);
-                  }),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(proposal.groupSummary),
+                const SizedBox(height: AppConstants.spaceMd),
+                Text(
+                  'Tópicos detectados (se crearán como reglas)',
+                  style: Theme.of(ctx).textTheme.titleSmall,
                 ),
-              const SizedBox(height: AppConstants.spaceSm),
-              Wrap(
-                spacing: AppConstants.spaceXs,
-                children: [
-                  for (final n in noise)
-                    InputChip(
-                      label: Text(n),
-                      onDeleted: () => setState(() => noise.remove(n)),
+                const SizedBox(height: AppConstants.spaceXs),
+                for (var i = 0; i < topics.length; i++)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: topics[i].selected,
+                    title: Text(topics[i].name),
+                    subtitle: Text(
+                      [
+                        '${SpanishLabels.autonomy(topics[i].suggestedAction)} · ${topics[i].keywords.join(', ')}',
+                        if (topics[i].extraInstructions.trim().isNotEmpty)
+                          topics[i].extraInstructions.trim(),
+                      ].join('\n'),
                     ),
+                    onChanged: (v) => setState(() {
+                      topics[i] = topics[i].copyWith(selected: v ?? false);
+                    }),
+                  ),
+                if (noise.isNotEmpty) ...[
+                  const SizedBox(height: AppConstants.spaceMd),
+                  Text(
+                    'Frases de ruido a ignorar',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: AppConstants.spaceXs),
+                  Wrap(
+                    spacing: AppConstants.spaceXs,
+                    runSpacing: AppConstants.spaceXs,
+                    children: [
+                      for (final n in noise)
+                        InputChip(
+                          label: Text(n),
+                          onDeleted: () => setState(() => noise.remove(n)),
+                        ),
+                    ],
+                  ),
                 ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [

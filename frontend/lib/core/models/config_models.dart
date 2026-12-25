@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import '../constants/app_constants.dart';
 
@@ -135,8 +136,24 @@ class ChatDto extends Equatable {
   final DiscoveryProposalDto? discoveryProposal;
   final List<String> customNoise;
 
+  static DiscoveryProposalDto? _parseDiscoveryProposal(dynamic raw) {
+    if (raw is Map<String, dynamic>) {
+      return DiscoveryProposalDto.fromJson(raw);
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          return DiscoveryProposalDto.fromJson(decoded);
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   factory ChatDto.fromJson(Map<String, dynamic> json) {
-    final rawProposal = json['discovery_proposal'];
+    final rawProposal =
+        json['discovery_proposal_json'] ?? json['discovery_proposal'];
     return ChatDto(
       id: json['id'] as String? ?? '',
       wahaChatId: json['waha_chat_id'] as String? ?? '',
@@ -146,9 +163,7 @@ class ChatDto extends Equatable {
       historyDays:
           json['history_days'] as int? ?? AppConstants.historyDefaultDays,
       discoveryStatus: json['discovery_status'] as String? ?? 'idle',
-      discoveryProposal: rawProposal is Map<String, dynamic>
-          ? DiscoveryProposalDto.fromJson(rawProposal)
-          : null,
+      discoveryProposal: _parseDiscoveryProposal(rawProposal),
       customNoise: (json['custom_noise'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
           .toList(),
