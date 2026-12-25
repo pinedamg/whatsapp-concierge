@@ -82,6 +82,8 @@ services:
     image: devlikeapro/waha:gows-2026.9.2
     container_name: waha
     restart: unless-stopped
+    ports:
+      - "${WAHA_PORT:-3001}:3000"
     environment:
       WHATSAPP_DEFAULT_ENGINE: GOWS
       WHATSAPP_API_KEY: ${WAHA_API_KEY_HASH:-${WAHA_API_KEY}}
