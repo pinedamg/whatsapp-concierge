@@ -176,6 +176,34 @@ class OnboardingCubit extends Cubit<OnboardingState> {
     }
   }
 
+  Future<void> saveAndContinueLlm({
+    required String provider,
+    required String model,
+    required String apiKey,
+    String baseUrl = '',
+  }) async {
+    if (state.llmTestOk == true && apiKey.trim().isEmpty) {
+      nextStep();
+      return;
+    }
+    emit(state.copyWith(isBusy: true, clearError: true, clearInfo: true));
+    try {
+      await _configRepo.saveLlmSettings(
+        provider: provider,
+        model: model,
+        apiKey: apiKey,
+        baseUrl: baseUrl,
+      );
+      emit(state.copyWith(
+        isBusy: false,
+        step: state.step == 1 ? 2 : state.step,
+        infoMessage: 'Proveedor de IA guardado.',
+      ));
+    } catch (e) {
+      emit(state.copyWith(isBusy: false, errorMessage: _msg(e)));
+    }
+  }
+
   Future<void> saveAndTestLlm({
     required String provider,
     required String model,

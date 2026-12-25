@@ -80,15 +80,17 @@ func (g *GeminiAdapter) Discover(ctx context.Context, groupName, sampleMessages 
 
 func (g *GeminiAdapter) Ping(ctx context.Context) (time.Duration, error) {
 	start := time.Now()
+	pingCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
 	body := map[string]any{
 		"contents": []map[string]any{
-			{"parts": []map[string]string{{"text": "ping"}}},
+			{"parts": []map[string]string{{"text": "hi"}}},
 		},
 		"generationConfig": map[string]any{
-			"maxOutputTokens": 16,
+			"maxOutputTokens": 8,
 		},
 	}
-	if _, err := g.doRequest(ctx, body); err != nil {
+	if _, err := g.doSingleRequest(pingCtx, body); err != nil {
 		return time.Since(start), err
 	}
 	return time.Since(start), nil
@@ -144,38 +146,42 @@ type geminiResponse struct {
 }
 
 func (g *GeminiAdapter) doRequest(ctx context.Context, payload map[string]any) (*geminiResponse, error) {
+	return DoWithRetry(ctx, g.limiter, defaultRetryConfig(), func(attemptCtx context.Context) (*geminiResponse, error) {
+		return g.doSingleRequest(attemptCtx, payload)
+	})
+}
+
+func (g *GeminiAdapter) doSingleRequest(ctx context.Context, payload map[string]any) (*geminiResponse, error) {
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
 	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", g.baseURL, g.model, g.apiKey)
-	return DoWithRetry(ctx, g.limiter, defaultRetryConfig(), func(attemptCtx context.Context) (*geminiResponse, error) {
-		req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, url, bytes.NewReader(b))
-		if err != nil {
-			return nil, err
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := g.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, &HTTPStatusError{
+			Provider:   "gemini",
+			StatusCode: resp.StatusCode,
+			Body:       string(data),
+			RetryAfter: ParseRetryAfter(resp.Header.Get("Retry-After")),
 		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := g.httpClient.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		data, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return nil, err
-		}
-		if resp.StatusCode >= 400 {
-			return nil, &HTTPStatusError{
-				Provider:   "gemini",
-				StatusCode: resp.StatusCode,
-				Body:       string(data),
-				RetryAfter: ParseRetryAfter(resp.Header.Get("Retry-After")),
-			}
-		}
-		var out geminiResponse
-		if err := json.Unmarshal(data, &out); err != nil {
-			return nil, fmt.Errorf("gemini decode: %w", err)
-		}
-		return &out, nil
-	})
+	}
+	var out geminiResponse
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("gemini decode: %w", err)
+	}
+	return &out, nil
 }
