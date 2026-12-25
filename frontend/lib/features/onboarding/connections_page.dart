@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/models.dart';
 import '../../core/repositories/config_repository.dart';
@@ -72,6 +73,12 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
       final url = await widget.configRepository.getCalendarAuthUrl();
       if (!mounted) return;
       setState(() => _calendarUrl = url);
+      if (url.isNotEmpty) {
+        await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -173,11 +180,24 @@ class _ConnectionsPageState extends State<ConnectionsPage> {
                 ),
               ),
             ),
-            if (_calendarUrl != null && _calendarUrl!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: AppConstants.spaceSm),
-                child: SelectableText(_calendarUrl!),
+            if (_calendarUrl != null && _calendarUrl!.isNotEmpty) ...[
+              const SizedBox(height: AppConstants.spaceSm),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(_calendarUrl!),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: const Text('Abrir enlace de Google'),
               ),
+              Padding(
+                padding: const EdgeInsets.only(top: AppConstants.spaceXs),
+                child: SelectableText(
+                  _calendarUrl!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
             const SizedBox(height: AppConstants.spaceMd),
             Card(
               child: ListTile(

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/storage/auth_storage.dart';
 import '../../core/theme/app_theme.dart';
@@ -56,7 +58,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Configuración inicial')),
       body: BlocConsumer<OnboardingCubit, OnboardingState>(
+        listenWhen: (prev, curr) =>
+            prev.errorMessage != curr.errorMessage ||
+            prev.infoMessage != curr.infoMessage ||
+            prev.calendarAuthUrl != curr.calendarAuthUrl,
         listener: (context, state) {
+          if (state.calendarAuthUrl != null &&
+              state.calendarAuthUrl!.isNotEmpty) {
+            unawaited(
+              launchUrl(
+                Uri.parse(state.calendarAuthUrl!),
+                mode: LaunchMode.externalApplication,
+              ),
+            );
+          }
           if (state.errorMessage != null) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(state.errorMessage!)),
@@ -237,9 +252,22 @@ class _CalendarStep extends StatelessWidget {
         const Text(
           'Vinculá tu cuenta de Google para agendar eventos detectados.',
         ),
-        if (state.calendarAuthUrl != null) ...[
+        if (state.calendarAuthUrl != null &&
+            state.calendarAuthUrl!.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spaceSm),
-          SelectableText(state.calendarAuthUrl!),
+          OutlinedButton.icon(
+            onPressed: () => launchUrl(
+              Uri.parse(state.calendarAuthUrl!),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Abrir enlace de Google'),
+          ),
+          const SizedBox(height: AppConstants.spaceXs),
+          SelectableText(
+            state.calendarAuthUrl!,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
         const SizedBox(height: AppConstants.spaceMd),
         Wrap(
