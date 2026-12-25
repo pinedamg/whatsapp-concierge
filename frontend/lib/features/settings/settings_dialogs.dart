@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/models.dart';
-import 'history_validator.dart';
 import 'settings_cubit.dart';
+
+export 'add_chat_dialog.dart';
 
 Future<void> showNewCategoryDialog(
   BuildContext context,
@@ -69,103 +70,6 @@ Future<void> showNewCategoryDialog(
       name: nameCtrl.text,
       autonomyMode: autonomy,
       extraInstructions: extraCtrl.text,
-    );
-  }
-}
-
-Future<void> showAddChatDialog(
-  BuildContext context,
-  SettingsCubit cubit,
-  SettingsState state,
-) async {
-  if (state.categories.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Creá una categoría primero.')),
-    );
-    return;
-  }
-
-  final nameCtrl = TextEditingController();
-  final wahaCtrl = TextEditingController();
-  final daysCtrl =
-      TextEditingController(text: AppConstants.historyDefaultDays.toString());
-  var categoryId = state.categories.first.id;
-  String? validationMessage;
-
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) => AlertDialog(
-        title: const Text('Agregar chat'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nombre del grupo'),
-            ),
-            const SizedBox(height: AppConstants.spaceMd),
-            TextField(
-              controller: wahaCtrl,
-              decoration: const InputDecoration(
-                labelText: 'WAHA Chat ID (@g.us o @lid)',
-              ),
-            ),
-            const SizedBox(height: AppConstants.spaceMd),
-            DropdownButtonFormField<String>(
-              initialValue: categoryId,
-              decoration: const InputDecoration(labelText: 'Categoría'),
-              items: [
-                for (final c in state.categories)
-                  DropdownMenuItem(value: c.id, child: Text(c.name)),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => categoryId = v);
-              },
-            ),
-            const SizedBox(height: AppConstants.spaceMd),
-            TextField(
-              controller: daysCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Días de historial (0–30)',
-              ),
-              onChanged: (v) {
-                final parsed = int.tryParse(v) ?? -1;
-                final res = validateHistoryDays(parsed);
-                setState(() => validationMessage = res.message);
-              },
-            ),
-            if (validationMessage != null) ...[
-              const SizedBox(height: AppConstants.spaceXs),
-              Text(
-                validationMessage!,
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  if (confirmed == true && nameCtrl.text.trim().isNotEmpty) {
-    final days = int.tryParse(daysCtrl.text) ?? AppConstants.historyDefaultDays;
-    await cubit.addChat(
-      wahaChatId: wahaCtrl.text.trim(),
-      categoryId: categoryId,
-      name: nameCtrl.text.trim(),
-      historyDays: days,
     );
   }
 }

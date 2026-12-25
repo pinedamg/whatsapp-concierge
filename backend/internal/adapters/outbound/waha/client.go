@@ -198,7 +198,7 @@ func (c *Client) restartSession(ctx context.Context, session string) error {
 
 func (c *Client) ListChats(ctx context.Context, sessionName string) ([]domain.WAHAChatSummary, error) {
 	session := resolveSession(sessionName)
-	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/chats", session), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/chats?limit=100", session), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +220,13 @@ func (c *Client) ListChats(ctx context.Context, sessionName string) ([]domain.WA
 	}
 	out := make([]domain.WAHAChatSummary, 0, len(raw))
 	for _, r := range raw {
+		name := strings.TrimSpace(r.Name)
+		if name == "" {
+			name = r.ID
+		}
 		out = append(out, domain.WAHAChatSummary{
 			WAHAChatID: r.ID,
-			Name:       r.Name,
+			Name:       name,
 		})
 	}
 	return out, nil
