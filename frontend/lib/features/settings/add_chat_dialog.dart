@@ -3,6 +3,23 @@ import '../../core/constants/app_constants.dart';
 import 'history_validator.dart';
 import 'settings_cubit.dart';
 
+String _formatChatTime(DateTime? dt) {
+  if (dt == null) return '';
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final target = DateTime(dt.year, dt.month, dt.day);
+  final diff = today.difference(target).inDays;
+  if (diff == 0) {
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+  if (diff == 1) return 'Ayer';
+  final dd = dt.day.toString().padLeft(2, '0');
+  final mo = dt.month.toString().padLeft(2, '0');
+  return '$dd/$mo';
+}
+
 Future<void> showAddChatDialog(
   BuildContext context,
   SettingsCubit cubit,
@@ -23,15 +40,18 @@ Future<void> showAddChatDialog(
   if (!context.mounted) return;
 
   final existingIds = state.chats.map((c) => c.wahaChatId).toSet();
-  final selectable = available
-      .where((c) => !existingIds.contains(c.wahaChatId))
-      .toList();
+  final selectable =
+      available.where((c) => !existingIds.contains(c.wahaChatId)).toList();
 
+  final groupCount = selectable.where((c) => c.isGroup).length;
+  final directCount = selectable.length - groupCount;
+
+  var showGroups = groupCount > 0;
   final searchCtrl = TextEditingController();
   final nameCtrl = TextEditingController();
-  final wahaCtrl = TextEditingController();
   final daysCtrl =
       TextEditingController(text: AppConstants.historyDefaultDays.toString());
+  String selectedWahaChatId = '';
   var categoryId = state.categories.first.id;
   String? autonomyOverride;
   String? validationMessage;
@@ -43,35 +63,52 @@ Future<void> showAddChatDialog(
       builder: (ctx, setState) {
         final query = searchCtrl.text.trim().toLowerCase();
         final filtered = selectable.where((c) {
+          if (c.isGroup != showGroups) return false;
           if (query.isEmpty) return true;
           return c.name.toLowerCase().contains(query) ||
-              c.wahaChatId.toLowerCase().contains(query);
+              c.lastMessagePreview.toLowerCase().contains(query);
         }).toList();
         final canSave = !hasHistoryError &&
-            wahaCtrl.text.trim().isNotEmpty &&
+            selectedWahaChatId.isNotEmpty &&
             nameCtrl.text.trim().isNotEmpty;
 
         return AlertDialog(
           title: const Text('Agregar chat'),
           content: SizedBox(
-            width: 480,
+            width: 500,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (selectable.isNotEmpty) ...[
+                    Wrap(
+                      spacing: AppConstants.spaceSm,
+                      children: [
+                        ChoiceChip(
+                          label: Text('Grupos ($groupCount)'),
+                          selected: showGroups,
+                          onSelected: (_) => setState(() => showGroups = true),
+                        ),
+                        ChoiceChip(
+                          label: Text('Directos ($directCount)'),
+                          selected: !showGroups,
+                          onSelected: (_) => setState(() => showGroups = false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppConstants.spaceSm),
                     TextField(
                       controller: searchCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Buscar chat o grupo',
+                        labelText: 'Buscar por nombre...',
                         prefixIcon: Icon(Icons.search_rounded),
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
                     const SizedBox(height: AppConstants.spaceSm),
                     Container(
-                      constraints: const BoxConstraints(maxHeight: 220),
+                      constraints: const BoxConstraints(maxHeight: 260),
                       decoration: BoxDecoration(
                         border: Border.all(
                           color: Theme.of(ctx).colorScheme.outlineVariant,
@@ -82,60 +119,95 @@ Future<void> showAddChatDialog(
                       child: filtered.isEmpty
                           ? const Padding(
                               padding: EdgeInsets.all(AppConstants.spaceMd),
-                              child: Text('No hay chats que coincidan.'),
+                              child: Text('No hay chats en esta sección.'),
                             )
-                          : ListView.builder(
+                          : ListView.separated(
                               shrinkWrap: true,
                               itemCount: filtered.length,
+                              separatorBuilder: (_, _) =>
+                                  const Divider(height: 1),
                               itemBuilder: (_, i) {
                                 final chat = filtered[i];
-                                final isGroup =
-                                    chat.wahaChatId.endsWith('@g.us');
-                                final displayName = chat.name.trim().isNotEmpty
-                                    ? chat.name.trim()
-                                    : chat.wahaChatId;
                                 final selected =
-                                    wahaCtrl.text.trim() == chat.wahaChatId;
+                                    selectedWahaChatId == chat.wahaChatId;
+                                final timeLabel =
+                                    _formatChatTime(chat.lastMessageAt);
                                 return ListTile(
                                   dense: true,
                                   selected: selected,
-                                  leading: Icon(
-                                    isGroup
-                                        ? Icons.group_outlined
-                                        : Icons.person_outline,
+                                  leading: CircleAvatar(
+                                    radius: 18,
+                                    child: chat.avatarUrl.isNotEmpty
+                                        ? ClipOval(
+                                            child: Image.network(
+                                              chat.avatarUrl,
+                                              width: 36,
+                                              height: 36,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => Icon(
+                                                chat.isGroup
+                                                    ? Icons.group_outlined
+                                                    : Icons.person_outline,
+                                                size: 18,
+                                              ),
+                                            ),
+                                          )
+                                        : Icon(
+                                            chat.isGroup
+                                                ? Icons.group_outlined
+                                                : Icons.person_outline,
+                                            size: 18,
+                                          ),
                                   ),
                                   title: Text(
-                                    displayName,
+                                    chat.name,
                                     overflow: TextOverflow.ellipsis,
                                   ),
-                                  subtitle: Text(
-                                    chat.wahaChatId,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: selected
-                                      ? const Icon(Icons.check_circle)
+                                  subtitle: chat.lastMessagePreview.isNotEmpty
+                                      ? Text(
+                                          chat.lastMessagePreview,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        )
                                       : null,
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (timeLabel.isNotEmpty)
+                                        Text(
+                                          timeLabel,
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .labelSmall,
+                                        ),
+                                      if (selected) ...[
+                                        const SizedBox(width: 6),
+                                        const Icon(
+                                          Icons.check_circle,
+                                          size: 18,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                   onTap: () => setState(() {
-                                    wahaCtrl.text = chat.wahaChatId;
-                                    nameCtrl.text = displayName;
+                                    selectedWahaChatId = chat.wahaChatId;
+                                    nameCtrl.text = chat.name;
                                   }),
                                 );
                               },
                             ),
                     ),
                     const SizedBox(height: AppConstants.spaceMd),
-                  ],
+                  ] else
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: AppConstants.spaceMd),
+                      child: Text(
+                        'No hay chats nuevos disponibles. Tocá "Refrescar lista de chats".',
+                      ),
+                    ),
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Nombre'),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: AppConstants.spaceMd),
-                  TextField(
-                    controller: wahaCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'WAHA Chat ID (@g.us o @lid)',
-                    ),
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: AppConstants.spaceMd),
@@ -175,7 +247,8 @@ Future<void> showAddChatDialog(
                       ),
                     ],
                     onChanged: (v) => setState(
-                      () => autonomyOverride = (v == null || v.isEmpty) ? null : v,
+                      () =>
+                          autonomyOverride = (v == null || v.isEmpty) ? null : v,
                     ),
                   ),
                   const SizedBox(height: AppConstants.spaceMd),
@@ -220,10 +293,12 @@ Future<void> showAddChatDialog(
     ),
   );
 
-  if (confirmed == true && nameCtrl.text.trim().isNotEmpty) {
+  if (confirmed == true &&
+      selectedWahaChatId.isNotEmpty &&
+      nameCtrl.text.trim().isNotEmpty) {
     final days = int.tryParse(daysCtrl.text) ?? AppConstants.historyDefaultDays;
     await cubit.addChat(
-      wahaChatId: wahaCtrl.text.trim(),
+      wahaChatId: selectedWahaChatId,
       categoryId: categoryId,
       name: nameCtrl.text.trim(),
       historyDays: days,

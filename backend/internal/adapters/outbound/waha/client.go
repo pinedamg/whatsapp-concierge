@@ -196,42 +196,6 @@ func (c *Client) restartSession(ctx context.Context, session string) error {
 	return nil
 }
 
-func (c *Client) ListChats(ctx context.Context, sessionName string) ([]domain.WAHAChatSummary, error) {
-	session := resolveSession(sessionName)
-	req, err := c.newRequest(ctx, http.MethodGet, fmt.Sprintf("/api/%s/chats?limit=100", session), nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		data, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("waha chats HTTP %d: %s", resp.StatusCode, string(data))
-	}
-	var raw []struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return nil, err
-	}
-	out := make([]domain.WAHAChatSummary, 0, len(raw))
-	for _, r := range raw {
-		name := strings.TrimSpace(r.Name)
-		if name == "" {
-			name = r.ID
-		}
-		out = append(out, domain.WAHAChatSummary{
-			WAHAChatID: r.ID,
-			Name:       name,
-		})
-	}
-	return out, nil
-}
-
 func (c *Client) SendSeen(ctx context.Context, sessionName, chatID string) error {
 	session := resolveSession(sessionName)
 	body := map[string]any{

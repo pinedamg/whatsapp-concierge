@@ -205,8 +205,12 @@ type DiscoveryProposal struct {
 
 // WAHAChatSummary is a chat discovered from WAHA.
 type WAHAChatSummary struct {
-	WAHAChatID string `json:"waha_chat_id"`
-	Name       string `json:"name"`
+	WAHAChatID         string     `json:"waha_chat_id"`
+	Name               string     `json:"name"`
+	IsGroup            bool       `json:"is_group"`
+	AvatarURL          string     `json:"avatar_url"`
+	LastMessageAt      *time.Time `json:"last_message_at,omitempty"`
+	LastMessagePreview string     `json:"last_message_preview,omitempty"`
 }
 
 // ScoreBreakdown holds Level 2 deterministic scoring weights.

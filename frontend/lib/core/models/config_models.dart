@@ -186,19 +186,44 @@ class ChatDto extends Equatable {
 }
 
 class AvailableChatDto extends Equatable {
-  const AvailableChatDto({required this.wahaChatId, required this.name});
+  const AvailableChatDto({
+    required this.wahaChatId,
+    required this.name,
+    this.isGroup = false,
+    this.avatarUrl = '',
+    this.lastMessageAt,
+    this.lastMessagePreview = '',
+  });
 
   final String wahaChatId;
   final String name;
+  final bool isGroup;
+  final String avatarUrl;
+  final DateTime? lastMessageAt;
+  final String lastMessagePreview;
 
-  factory AvailableChatDto.fromJson(Map<String, dynamic> json) =>
-      AvailableChatDto(
-        wahaChatId: json['waha_chat_id'] as String? ?? '',
-        name: json['name'] as String? ?? '',
-      );
+  factory AvailableChatDto.fromJson(Map<String, dynamic> json) {
+    final tsRaw = json['last_message_at'] as String?;
+    final id = json['waha_chat_id'] as String? ?? '';
+    return AvailableChatDto(
+      wahaChatId: id,
+      name: json['name'] as String? ?? '',
+      isGroup: json['is_group'] as bool? ?? id.endsWith('@g.us'),
+      avatarUrl: json['avatar_url'] as String? ?? '',
+      lastMessageAt: tsRaw != null ? DateTime.tryParse(tsRaw)?.toLocal() : null,
+      lastMessagePreview: json['last_message_preview'] as String? ?? '',
+    );
+  }
 
   @override
-  List<Object?> get props => [wahaChatId, name];
+  List<Object?> get props => [
+        wahaChatId,
+        name,
+        isGroup,
+        avatarUrl,
+        lastMessageAt,
+        lastMessagePreview,
+      ];
 }
 
 class RuleDto extends Equatable {
