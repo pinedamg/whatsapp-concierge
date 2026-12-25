@@ -108,6 +108,9 @@ func (g *GeminiAdapter) complete(ctx context.Context, sys, usr string, schema ma
 			"responseMimeType": "application/json",
 			"responseSchema":   SanitizeGeminiSchema(schema),
 			"maxOutputTokens":  domain.LLMMaxOutputTokens,
+			"thinkingConfig": map[string]any{
+				"thinkingLevel": "low",
+			},
 		},
 	}
 	resp, err := g.doRequest(ctx, body)

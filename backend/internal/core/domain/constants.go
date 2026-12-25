@@ -31,7 +31,7 @@ const (
 	RecentContextLimit         = 10
 	FewShotExamplesLimit       = 5
 	LLMTimeout                 = 45 * time.Second
-	LLMMaxOutputTokens         = 1024
+	LLMMaxOutputTokens         = 8192
 
 	// OCR
 	OCRTimeout        = 25 * time.Second
