@@ -48,6 +48,7 @@ abstract final class ApiEndpoints {
   // Settings LLM
   static const String settingsLlm = '$apiPrefix/settings/llm';
   static const String settingsLlmTest = '$apiPrefix/settings/llm/test';
+  static const String settingsLlmModels = '$apiPrefix/settings/llm/models';
 
   // Connections
   static const String wahaQr = '$apiPrefix/connections/waha/qr';

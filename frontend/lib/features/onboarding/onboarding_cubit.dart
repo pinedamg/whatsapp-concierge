@@ -12,6 +12,8 @@ class OnboardingState extends Equatable {
     this.wahaQr,
     this.llmTestOk,
     this.llmLatencyMs,
+    this.availableModels = const [],
+    this.isLoadingModels = false,
     this.calendarAuthUrl,
     this.fcmEnabled = false,
     this.errorMessage,
@@ -24,6 +26,8 @@ class OnboardingState extends Equatable {
   final WahaQrDto? wahaQr;
   final bool? llmTestOk;
   final int? llmLatencyMs;
+  final List<LlmModelInfoDto> availableModels;
+  final bool isLoadingModels;
   final String? calendarAuthUrl;
   final bool fcmEnabled;
   final String? errorMessage;
@@ -37,6 +41,8 @@ class OnboardingState extends Equatable {
     WahaQrDto? wahaQr,
     bool? llmTestOk,
     int? llmLatencyMs,
+    List<LlmModelInfoDto>? availableModels,
+    bool? isLoadingModels,
     String? calendarAuthUrl,
     bool? fcmEnabled,
     String? errorMessage,
@@ -50,6 +56,8 @@ class OnboardingState extends Equatable {
         wahaQr: wahaQr ?? this.wahaQr,
         llmTestOk: llmTestOk ?? this.llmTestOk,
         llmLatencyMs: llmLatencyMs ?? this.llmLatencyMs,
+        availableModels: availableModels ?? this.availableModels,
+        isLoadingModels: isLoadingModels ?? this.isLoadingModels,
         calendarAuthUrl: calendarAuthUrl ?? this.calendarAuthUrl,
         fcmEnabled: fcmEnabled ?? this.fcmEnabled,
         errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -63,6 +71,8 @@ class OnboardingState extends Equatable {
         wahaQr,
         llmTestOk,
         llmLatencyMs,
+        availableModels,
+        isLoadingModels,
         calendarAuthUrl,
         fcmEnabled,
         errorMessage,
@@ -134,6 +144,35 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       ));
     } catch (e) {
       emit(state.copyWith(isBusy: false, errorMessage: _msg(e)));
+    }
+  }
+
+  Future<void> loadAvailableModels({
+    required String provider,
+    required String apiKey,
+    String baseUrl = '',
+  }) async {
+    emit(state.copyWith(
+      isLoadingModels: true,
+      clearError: true,
+      clearInfo: true,
+    ));
+    try {
+      final models = await _configRepo.listLlmModels(
+        provider: provider,
+        apiKey: apiKey,
+        baseUrl: baseUrl,
+      );
+      emit(state.copyWith(
+        isLoadingModels: false,
+        availableModels: models,
+        infoMessage: 'API Key válida · ${models.length} modelos disponibles',
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        isLoadingModels: false,
+        errorMessage: _msg(e),
+      ));
     }
   }
 

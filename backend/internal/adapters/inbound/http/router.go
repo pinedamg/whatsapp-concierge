@@ -114,6 +114,7 @@ func (s *Server) buildRouter() http.Handler {
 	api.HandleFunc("GET /api/v1/settings/llm", s.handleGetLLMSettings)
 	api.HandleFunc("PUT /api/v1/settings/llm", s.handlePutLLMSettings)
 	api.HandleFunc("POST /api/v1/settings/llm/test", s.handleTestLLM)
+	api.HandleFunc("POST /api/v1/settings/llm/models", s.handleListLLMModels)
 
 	api.HandleFunc("GET /api/v1/connections/waha/qr", s.handleWAHAQR)
 	api.HandleFunc("GET /api/v1/connections/calendar/auth-url", s.handleCalendarAuthURL)

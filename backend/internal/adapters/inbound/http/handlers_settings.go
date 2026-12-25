@@ -5,7 +5,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strings"
 
+	"whatsapp-concierge/backend/internal/adapters/outbound/llm"
 	"whatsapp-concierge/backend/internal/core/domain"
 	"whatsapp-concierge/backend/internal/core/ports"
 	"whatsapp-concierge/backend/internal/platform/crypto"
@@ -43,6 +45,29 @@ func (s *Server) handleTestLLM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": lat.Milliseconds()})
+}
+
+func (s *Server) handleListLLMModels(w http.ResponseWriter, r *http.Request) {
+	var req domain.LLMSettings
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if s.d.GetLLMSettings != nil {
+		stored := s.d.GetLLMSettings(r.Context())
+		if strings.TrimSpace(req.Provider) == "" {
+			req.Provider = stored.Provider
+		}
+		if strings.TrimSpace(req.APIKey) == "" && strings.EqualFold(req.Provider, stored.Provider) {
+			req.APIKey = stored.APIKey
+		}
+		if strings.TrimSpace(req.BaseURL) == "" && strings.EqualFold(req.Provider, stored.Provider) {
+			req.BaseURL = stored.BaseURL
+		}
+	}
+	items, err := llm.ListModels(r.Context(), req)
+	if err != nil {
+		writeError(w, r, http.StatusBadGateway, "llm_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) handleWAHAQR(w http.ResponseWriter, r *http.Request) {

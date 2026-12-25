@@ -220,6 +220,30 @@ class ConfigRepository {
     }
   }
 
+  Future<List<LlmModelInfoDto>> listLlmModels({
+    required String provider,
+    required String apiKey,
+    String baseUrl = '',
+  }) async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>(
+        ApiEndpoints.settingsLlmModels,
+        data: {
+          'provider': provider,
+          'api_key': apiKey,
+          'base_url': baseUrl,
+        },
+      );
+      final items = res.data?['items'] as List<dynamic>? ?? const [];
+      return items
+          .whereType<Map<String, dynamic>>()
+          .map(LlmModelInfoDto.fromJson)
+          .toList();
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
   Future<WahaQrDto> getWahaQr() async {
     try {
       final res =

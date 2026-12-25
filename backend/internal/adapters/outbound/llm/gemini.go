@@ -23,6 +23,7 @@ type GeminiAdapter struct {
 	apiKey     string
 	baseURL    string
 	httpClient *http.Client
+	limiter    *PacingLimiter
 }
 
 var _ ports.LLMGateway = (*GeminiAdapter)(nil)
@@ -36,11 +37,13 @@ func NewGeminiAdapter(cfg domain.LLMSettings) *GeminiAdapter {
 	if model == "" {
 		model = "gemini-3.5-flash-lite"
 	}
+	limits := LookupGeminiRateLimit(model)
 	return &GeminiAdapter{
 		model:      model,
 		apiKey:     cfg.APIKey,
 		baseURL:    base,
 		httpClient: &http.Client{Timeout: domain.LLMTimeout},
+		limiter:    NewPacingLimiter(limits.MinInterval),
 	}
 }
 
@@ -146,26 +149,33 @@ func (g *GeminiAdapter) doRequest(ctx context.Context, payload map[string]any) (
 		return nil, err
 	}
 	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", g.baseURL, g.model, g.apiKey)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := g.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("gemini HTTP %d: %s", resp.StatusCode, string(data))
-	}
-	var out geminiResponse
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, fmt.Errorf("gemini decode: %w", err)
-	}
-	return &out, nil
+	return DoWithRetry(ctx, g.limiter, defaultRetryConfig(), func(attemptCtx context.Context) (*geminiResponse, error) {
+		req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, url, bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := g.httpClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode >= 400 {
+			return nil, &HTTPStatusError{
+				Provider:   "gemini",
+				StatusCode: resp.StatusCode,
+				Body:       string(data),
+				RetryAfter: ParseRetryAfter(resp.Header.Get("Retry-After")),
+			}
+		}
+		var out geminiResponse
+		if err := json.Unmarshal(data, &out); err != nil {
+			return nil, fmt.Errorf("gemini decode: %w", err)
+		}
+		return &out, nil
+	})
 }

@@ -98,6 +98,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         modelCtrl: _modelCtrl,
                         apiKeyCtrl: _apiKeyCtrl,
                         baseUrlCtrl: _baseUrlCtrl,
+                        onListModels: () => cubit.loadAvailableModels(
+                          provider: _provider,
+                          apiKey: _apiKeyCtrl.text.trim(),
+                          baseUrl: _baseUrlCtrl.text.trim(),
+                        ),
+                        onModelSelected: (m) => setState(() => _modelCtrl.text = m),
                         onTest: () => cubit.saveAndTestLlm(
                           provider: _provider,
                           model: _modelCtrl.text.trim(),
@@ -206,6 +212,8 @@ class _LlmStep extends StatelessWidget {
     required this.modelCtrl,
     required this.apiKeyCtrl,
     required this.baseUrlCtrl,
+    required this.onListModels,
+    required this.onModelSelected,
     required this.onTest,
     required this.onNext,
     required this.onSkip,
@@ -217,12 +225,22 @@ class _LlmStep extends StatelessWidget {
   final TextEditingController modelCtrl;
   final TextEditingController apiKeyCtrl;
   final TextEditingController baseUrlCtrl;
+  final VoidCallback onListModels;
+  final ValueChanged<String> onModelSelected;
   final VoidCallback onTest;
   final VoidCallback onNext;
   final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
+    final models = state.availableModels;
+    final currentModel = models.any((m) => m.id == modelCtrl.text)
+        ? modelCtrl.text
+        : (models.isNotEmpty ? models.first.id : null);
+    final selectedInfo = models
+        .where((m) => m.id == modelCtrl.text)
+        .firstOrNull;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -241,11 +259,6 @@ class _LlmStep extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spaceMd),
         TextField(
-          controller: modelCtrl,
-          decoration: const InputDecoration(labelText: 'Modelo'),
-        ),
-        const SizedBox(height: AppConstants.spaceMd),
-        TextField(
           controller: apiKeyCtrl,
           obscureText: true,
           decoration: const InputDecoration(labelText: 'API Key'),
@@ -257,6 +270,66 @@ class _LlmStep extends StatelessWidget {
             labelText: 'Base URL (opcional, ej. Ollama)',
           ),
         ),
+        const SizedBox(height: AppConstants.spaceSm),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: state.isLoadingModels ? null : onListModels,
+            icon: state.isLoadingModels
+                ? const SizedBox(
+                    width: AppConstants.iconSizeSm,
+                    height: AppConstants.iconSizeSm,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.list_alt_rounded),
+            label: Text(
+              state.isLoadingModels
+                  ? 'Consultando modelos...'
+                  : 'Listar modelos',
+            ),
+          ),
+        ),
+        if (models.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spaceMd),
+          DropdownButtonFormField<String>(
+            initialValue: currentModel,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Seleccionar modelo disponible',
+            ),
+            items: models
+                .map(
+                  (m) => DropdownMenuItem<String>(
+                    value: m.id,
+                    child: Text(
+                      m.limitsSummary.isNotEmpty
+                          ? '${m.id} (${m.limitsSummary})'
+                          : m.id,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) onModelSelected(v);
+            },
+          ),
+        ],
+        const SizedBox(height: AppConstants.spaceMd),
+        TextField(
+          controller: modelCtrl,
+          decoration: const InputDecoration(labelText: 'Modelo'),
+        ),
+        if (selectedInfo != null) ...[
+          const SizedBox(height: AppConstants.spaceXs),
+          Text(
+            'Límites: ${selectedInfo.limitsSummary}'
+            '${selectedInfo.inputTokenLimit > 0 ? ' · In: ${(selectedInfo.inputTokenLimit / 1000).round()}K' : ''}'
+            '${selectedInfo.outputTokenLimit > 0 ? ' / Out: ${(selectedInfo.outputTokenLimit / 1000).round()}K' : ''}'
+            '${selectedInfo.limitsNote.isNotEmpty ? ' · ${selectedInfo.limitsNote}' : ''}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
         const SizedBox(height: AppConstants.spaceMd),
         Wrap(
           spacing: AppConstants.spaceSm,
