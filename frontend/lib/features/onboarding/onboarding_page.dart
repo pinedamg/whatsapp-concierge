@@ -32,7 +32,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    context.read<OnboardingCubit>().loadWahaQr();
+    final cubit = context.read<OnboardingCubit>();
+    cubit.loadWahaQr();
+    cubit.startQrPolling();
   }
 
   @override

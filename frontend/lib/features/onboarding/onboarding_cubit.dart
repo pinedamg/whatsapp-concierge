@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/models/models.dart';
@@ -75,11 +76,53 @@ class OnboardingCubit extends Cubit<OnboardingState> {
         super(const OnboardingState());
 
   final ConfigRepository _configRepo;
+  Timer? _pollTimer;
+  bool _checkingHealth = false;
+
+  void startQrPolling({Duration interval = const Duration(seconds: 3)}) {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(interval, (_) {
+      unawaited(_pollWahaConnection());
+    });
+  }
+
+  void stopQrPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  Future<void> _pollWahaConnection() async {
+    if (isClosed || state.step != 0 || state.isWahaConnected || _checkingHealth) {
+      return;
+    }
+    _checkingHealth = true;
+    try {
+      final health = await _configRepo.getHealth();
+      if (isClosed) return;
+      if (health.waha.status == 'connected') {
+        stopQrPolling();
+        emit(state.copyWith(
+          isBusy: false,
+          wahaQr: const WahaQrDto(qrBase64: '', status: 'connected'),
+          step: state.step == 0 ? 1 : state.step,
+          infoMessage: 'WhatsApp conectado.',
+          clearError: true,
+        ));
+      }
+    } catch (_) {
+      // Transient health poll failure; next tick will retry.
+    } finally {
+      _checkingHealth = false;
+    }
+  }
 
   Future<void> loadWahaQr({bool autoAdvance = true}) async {
     emit(state.copyWith(isBusy: true, clearError: true));
     try {
       final qr = await _configRepo.getWahaQr();
+      if (qr.isConnected) {
+        stopQrPolling();
+      }
       final nextStep = (autoAdvance && state.step == 0 && qr.isConnected)
           ? 1
           : state.step;
@@ -145,6 +188,9 @@ class OnboardingCubit extends Cubit<OnboardingState> {
   }
 
   void nextStep() {
+    if (state.step == 0) {
+      stopQrPolling();
+    }
     if (state.step < 3) {
       emit(state.copyWith(
         step: state.step + 1,
@@ -158,8 +204,17 @@ class OnboardingCubit extends Cubit<OnboardingState> {
 
   void goToStep(int target) {
     if (target >= 0 && target <= 3) {
+      if (target != 0) {
+        stopQrPolling();
+      }
       emit(state.copyWith(step: target, clearError: true, clearInfo: true));
     }
+  }
+
+  @override
+  Future<void> close() {
+    stopQrPolling();
+    return super.close();
   }
 
   String _msg(Object error) {
