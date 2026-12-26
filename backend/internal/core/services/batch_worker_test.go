@@ -117,6 +117,9 @@ func (f *fakeApprovalRepo) CountPending(_ context.Context) (int, error) {
 	l, _ := f.ListPending(context.Background())
 	return len(l), nil
 }
+func (f *fakeApprovalRepo) CountConsecutiveUneditedByRule(_ context.Context, _ string) (int, error) {
+	return 0, nil
+}
 func (f *fakeApprovalRepo) Update(_ context.Context, a *domain.ApprovalRequest) error {
 	cp := *a
 	f.items[a.ID] = &cp
@@ -159,7 +162,7 @@ func (f *fakeLLM) Analyze(_ context.Context, _ ports.LLMAnalyzeRequest) (*domain
 	f.calls++
 	return f.analysis, `{"ok":true}`, f.err
 }
-func (f *fakeLLM) Discover(_ context.Context, _, _ string) (*domain.DiscoveryProposal, string, error) {
+func (f *fakeLLM) Discover(_ context.Context, _, _, _ string) (*domain.DiscoveryProposal, string, error) {
 	f.calls++
 	return &domain.DiscoveryProposal{GroupSummary: "sum"}, `{}`, f.err
 }

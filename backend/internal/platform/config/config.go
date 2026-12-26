@@ -47,6 +47,7 @@ type Config struct {
 	// Operational flags
 	OCRBinary string
 	LogLevel  string
+	Timezone  string
 	Port      int
 }
 
@@ -74,6 +75,7 @@ func Load() (*Config, error) {
 		LLMBaseURL:         strings.TrimSpace(os.Getenv("LLM_BASE_URL")),
 		OCRBinary:          envOrDefault("OCR_BINARY", "tesseract"),
 		LogLevel:           envOrDefault("LOG_LEVEL", "info"),
+		Timezone:           envFirstOrDefault([]string{"APP_TIMEZONE", "TZ"}, "UTC"),
 	}
 	if p := envFirstOrDefault([]string{"APP_PORT", "PORT"}, ""); p != "" {
 		port, err := strconv.Atoi(p)

@@ -30,7 +30,7 @@ const (
 	DefaultConfidenceThreshold = 0.75
 	RecentContextLimit         = 10
 	FewShotExamplesLimit       = 5
-	LLMTimeout                 = 45 * time.Second
+	LLMTimeout                 = 90 * time.Second
 	LLMMaxOutputTokens         = 8192
 
 	// OCR
@@ -41,10 +41,17 @@ const (
 	UndoWindowDelay = 5 * time.Second
 	SSEHeartbeat    = 25 * time.Second
 
-	// WAHA Anti-ban
-	DefaultWAHASession = "default"
-	WAHAMinReplyDelay  = 1500 * time.Millisecond
-	WAHAMaxReplyDelay  = 3500 * time.Millisecond
+	// WAHA Anti-ban & human emulation
+	DefaultWAHASession       = "default"
+	WAHAReadMinDelay         = 800 * time.Millisecond
+	WAHAReadMaxDelay         = 1800 * time.Millisecond
+	WAHATypingMsPerChar      = 55
+	WAHATypingMinDelay       = 1500 * time.Millisecond
+	WAHATypingMaxDelay       = 7500 * time.Millisecond
+	WAHAMinReplyDelay        = 1500 * time.Millisecond
+	WAHAMaxReplyDelay        = 3500 * time.Millisecond
+	WAHAMaxMsgsPerChatPerHour = 4
+	WAHAMinSendInterval      = 15 * time.Second
 
 	// HTTP & Crypto
 	EncryptionKeyHexLen = 64
@@ -102,7 +109,6 @@ const (
 const (
 	ApprovalStatusPending     = "pending"
 	ApprovalStatusUndoPending = "undo_pending"
-	ApprovalStatusApproved    = "approved"
 	ApprovalStatusRejected    = "rejected"
 	ApprovalStatusExecuted    = "executed"
 	ApprovalStatusFailed      = "failed"

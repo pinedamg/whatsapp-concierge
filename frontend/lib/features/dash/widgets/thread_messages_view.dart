@@ -30,9 +30,13 @@ class _ThreadMessagesViewState extends State<ThreadMessagesView> {
 
   String? get _primaryMessageId {
     for (final msg in widget.messages) {
-      if (msg.isKeyMessage) return msg.id;
+      if (msg.isKeyMessage) {
+        return msg.wahaMessageId.isNotEmpty ? msg.wahaMessageId : msg.id;
+      }
     }
-    return widget.messages.isNotEmpty ? widget.messages.first.id : null;
+    if (widget.messages.isEmpty) return null;
+    final first = widget.messages.first;
+    return first.wahaMessageId.isNotEmpty ? first.wahaMessageId : first.id;
   }
 
   void _send() {

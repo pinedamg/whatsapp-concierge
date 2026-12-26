@@ -7,18 +7,31 @@ class DashRepository {
 
   final ApiClient _api;
 
-  Future<List<ApprovalCardDto>> getPendingApprovals() async {
+  Future<DashPendingResponse> getPendingApprovalsWithSuggestions() async {
     try {
       final res =
           await _api.dio.get<Map<String, dynamic>>(ApiEndpoints.dashPending);
-      final items = res.data?['items'] as List<dynamic>? ?? const [];
-      return items
+      final items = (res.data?['items'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(ApprovalCardDto.fromJson)
           .toList();
+      final promotions =
+          (res.data?['promotion_suggestions'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(PromotionSuggestionDto.fromJson)
+              .toList();
+      return DashPendingResponse(
+        items: items,
+        promotionSuggestions: promotions,
+      );
     } catch (e) {
       throw _api.mapError(e);
     }
+  }
+
+  Future<List<ApprovalCardDto>> getPendingApprovals() async {
+    final res = await getPendingApprovalsWithSuggestions();
+    return res.items;
   }
 
   Future<ApproveResult> approveApproval(String id) async {

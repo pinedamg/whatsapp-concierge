@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"whatsapp-concierge/backend/internal/core/domain"
@@ -14,10 +15,6 @@ import (
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-func (s *Server) handleConsolidatedHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.d.Health.Report(r.Context()))
 }
 
 func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +51,9 @@ func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal(raw, &env); err == nil {
 		if env.Event == "session.status" {
 			if env.Payload.Status == "STOPPED" || env.Payload.Status == "FAILED" {
+				s.wahaStateMu.Lock()
+				s.wahaDisconnected = true
+				s.wahaStateMu.Unlock()
 				if s.d.Events != nil {
 					data, _ := json.Marshal(map[string]string{
 						"component": "waha",
@@ -72,16 +72,22 @@ func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
 						Data:  map[string]string{"type": "waha_disconnected"},
 					})
 				}
-			} else if env.Payload.Status == "WORKING" && s.d.Events != nil {
-				data, _ := json.Marshal(map[string]string{
-					"component": "waha",
-					"status":    domain.HealthConnected,
-				})
-				s.d.Events.Publish(domain.SSEEvent{
-					ID:   trace.NewID(),
-					Type: domain.SSEEventHealthChanged,
-					Data: string(data),
-				})
+			} else if env.Payload.Status == "WORKING" {
+				s.wahaStateMu.Lock()
+				s.wahaDisconnected = false
+				s.wahaReconnectedAt = time.Now().UTC()
+				s.wahaStateMu.Unlock()
+				if s.d.Events != nil {
+					data, _ := json.Marshal(map[string]string{
+						"component": "waha",
+						"status":    domain.HealthConnected,
+					})
+					s.d.Events.Publish(domain.SSEEvent{
+						ID:   trace.NewID(),
+						Type: domain.SSEEventHealthChanged,
+						Data: string(data),
+					})
+				}
 			}
 			writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 			return
@@ -109,17 +115,22 @@ func (s *Server) handleWAHAWebhook(w http.ResponseWriter, r *http.Request) {
 					mediaURL = env.Payload.Media.URL
 				}
 			}
+			s.wahaStateMu.Lock()
+			s.lastWebhookAt = time.Now().UTC()
+			isBacklog := s.wahaDisconnected || (!s.wahaReconnectedAt.IsZero() && ts.Before(s.wahaReconnectedAt.Add(15*time.Second)))
+			s.wahaStateMu.Unlock()
 			_, _ = s.d.BatchWorker.Ingest(r.Context(), services.IncomingMessage{
-				WAHAMessageID: env.Payload.ID,
-				WAHAChatID:    env.Payload.From,
-				SenderID:      sender,
-				SenderName:    senderName,
-				Body:          env.Payload.Body,
-				HasImage:      hasImage,
-				MediaURL:      mediaURL,
-				IsFromMe:      env.Payload.FromMe,
-				Timestamp:     ts,
-				TraceID:       trace.FromContext(r.Context()),
+				WAHAMessageID:      env.Payload.ID,
+				WAHAChatID:         env.Payload.From,
+				SenderID:           sender,
+				SenderName:         senderName,
+				Body:               env.Payload.Body,
+				HasImage:           hasImage,
+				MediaURL:           mediaURL,
+				IsFromMe:           env.Payload.FromMe,
+				IsReconnectBacklog: isBacklog,
+				Timestamp:          ts,
+				TraceID:            trace.FromContext(r.Context()),
 			})
 		}
 	}
@@ -167,7 +178,33 @@ func (s *Server) handleDashPending(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, dto)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": out, "count": len(out)})
+	type promotionSuggestionDTO struct {
+		RuleID               string `json:"rule_id"`
+		RuleName             string `json:"rule_name"`
+		ConsecutiveApprovals int    `json:"consecutive_approvals"`
+	}
+	promotions := make([]promotionSuggestionDTO, 0)
+	if s.d.Rules != nil && s.d.Approvals != nil {
+		if allRules, err := s.d.Rules.List(r.Context()); err == nil {
+			for _, rule := range allRules {
+				if rule.Action != domain.AutonomyApproval || !rule.Enabled {
+					continue
+				}
+				if cnt, err := s.d.Approvals.CountConsecutiveUneditedByRule(r.Context(), rule.ID); err == nil && cnt >= 5 {
+					promotions = append(promotions, promotionSuggestionDTO{
+						RuleID:               rule.ID,
+						RuleName:             rule.Name,
+						ConsecutiveApprovals: cnt,
+					})
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":                 out,
+		"count":                 len(out),
+		"promotion_suggestions": promotions,
+	})
 }
 
 func (s *Server) handleCategoryThreads(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +288,13 @@ func (s *Server) handleThreadReply(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, r, err)
 		return
 	}
-	if err := s.d.WAHA.SendText(r.Context(), s.d.SessionName, chat.WAHAChatID, req.Text, req.ReplyToMessageID); err != nil {
+	replyToID := strings.TrimSpace(req.ReplyToMessageID)
+	if replyToID != "" && !strings.Contains(replyToID, "@") && !strings.HasPrefix(replyToID, "true_") && !strings.HasPrefix(replyToID, "false_") && s.d.Messages != nil {
+		if m, err := s.d.Messages.GetByID(r.Context(), replyToID); err == nil && m.WAHAMessageID != "" {
+			replyToID = m.WAHAMessageID
+		}
+	}
+	if err := s.d.WAHA.SendText(r.Context(), s.d.SessionName, chat.WAHAChatID, req.Text, replyToID); err != nil {
 		writeDomainError(w, r, err)
 		return
 	}

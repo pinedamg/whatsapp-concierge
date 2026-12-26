@@ -17,79 +17,150 @@ class AppShell extends StatelessWidget {
   final ValueListenable<SystemHealth?> healthNotifier;
   final Widget child;
 
+  bool get _isSettings => currentLocation.startsWith(AppConstants.routeSettings);
+  bool get _isInspector => currentLocation.contains('/inspector');
+  bool get _isSubRoute =>
+      currentLocation == AppConstants.routeConnections ||
+      currentLocation == AppConstants.routeAudit ||
+      _isInspector;
+
+  int get _selectedIndex => _isSettings ? 1 : 0;
+
+  void _onDestinationSelected(BuildContext context, int index) {
+    if (index == 0) {
+      context.go(AppConstants.routeDash);
+    } else {
+      context.go(AppConstants.routeSettings);
+    }
+  }
+
+  String _titleForLocation() {
+    if (currentLocation == AppConstants.routeConnections) return 'Conexiones';
+    if (currentLocation == AppConstants.routeAudit) return 'Auditoría y memoria';
+    if (_isSettings) return 'Ajustes';
+    return AppConstants.appName;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isSettings = currentLocation.startsWith(AppConstants.routeSettings);
+    final isDesktop =
+        MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(AppConstants.appName),
-        actions: [
-          TextButton.icon(
-            onPressed: () => context.go(AppConstants.routeDash),
-            icon: Icon(
-              isSettings ? Icons.inbox_outlined : Icons.inbox_rounded,
-              size: AppConstants.iconSizeMd,
-            ),
-            label: const Text('Dash'),
-          ),
-          TextButton.icon(
-            onPressed: () => context.go(AppConstants.routeSettings),
-            icon: Icon(
-              isSettings ? Icons.settings_rounded : Icons.settings_outlined,
-              size: AppConstants.iconSizeMd,
-            ),
-            label: const Text('Settings'),
-          ),
-          const SizedBox(width: AppConstants.spaceSm),
-          ValueListenableBuilder<SystemHealth?>(
-            valueListenable: healthNotifier,
-            builder: (context, health, _) => _HealthBadge(health: health),
-          ),
-          const SizedBox(width: AppConstants.spaceMd),
-        ],
-      ),
-      body: Column(
-        children: [
-          ValueListenableBuilder<SystemHealth?>(
-            valueListenable: healthNotifier,
-            builder: (context, health, _) {
-              if (health == null || health.isWahaConnected) {
-                return const SizedBox.shrink();
-              }
-              return Material(
-                color: AppTheme.errorColor,
-                child: InkWell(
-                  onTap: () => context.push(AppConstants.routeConnections),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppConstants.spaceLg,
-                      vertical: AppConstants.spaceSm,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.link_off_rounded,
-                          color: Colors.white,
-                          size: AppConstants.iconSizeMd,
+    final bodyWithBanner = Column(
+      children: [
+        ValueListenableBuilder<SystemHealth?>(
+          valueListenable: healthNotifier,
+          builder: (context, health, _) {
+            if (health == null || health.isWahaConnected) {
+              return const SizedBox.shrink();
+            }
+            return Material(
+              color: AppTheme.errorColor,
+              child: InkWell(
+                onTap: () => context.push(AppConstants.routeConnections),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spaceLg,
+                    vertical: AppConstants.spaceSm,
+                  ),
+                  child: Row(
+                    children: const [
+                      Icon(
+                        Icons.link_off_rounded,
+                        color: Colors.white,
+                        size: AppConstants.iconSizeMd,
+                      ),
+                      SizedBox(width: AppConstants.spaceSm),
+                      Expanded(
+                        child: Text(
+                          'WhatsApp desconectado. Tocá para escanear el QR.',
+                          style: TextStyle(color: Colors.white),
                         ),
-                        const SizedBox(width: AppConstants.spaceSm),
-                        const Expanded(
-                          child: Text(
-                            'WhatsApp desconectado. Tocá para escanear el QR.',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-          ),
-          Expanded(child: child),
-        ],
-      ),
+              ),
+            );
+          },
+        ),
+        Expanded(child: child),
+      ],
+    );
+
+    final showAppBar = !_isInspector;
+
+    return Scaffold(
+      appBar: showAppBar
+          ? AppBar(
+              leading: _isSubRoute
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go(AppConstants.routeSettings);
+                        }
+                      },
+                    )
+                  : null,
+              title: Text(_titleForLocation()),
+              actions: [
+                ValueListenableBuilder<SystemHealth?>(
+                  valueListenable: healthNotifier,
+                  builder: (context, health, _) =>
+                      _HealthBadge(health: health),
+                ),
+                const SizedBox(width: AppConstants.spaceMd),
+              ],
+            )
+          : null,
+      body: isDesktop && !_isInspector
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (i) =>
+                      _onDestinationSelected(context, i),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(Icons.inbox_outlined),
+                      selectedIcon: Icon(Icons.inbox_rounded),
+                      label: Text('Dash'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.settings_outlined),
+                      selectedIcon: Icon(Icons.settings_rounded),
+                      label: Text('Ajustes'),
+                    ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: bodyWithBanner),
+              ],
+            )
+          : bodyWithBanner,
+      bottomNavigationBar: (!isDesktop && !_isSubRoute)
+          ? NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (i) =>
+                  _onDestinationSelected(context, i),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.inbox_outlined),
+                  selectedIcon: Icon(Icons.inbox_rounded),
+                  label: 'Dash',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings_rounded),
+                  label: 'Ajustes',
+                ),
+              ],
+            )
+          : null,
     );
   }
 }

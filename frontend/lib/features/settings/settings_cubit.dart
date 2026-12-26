@@ -118,6 +118,28 @@ class SettingsCubit extends Cubit<SettingsState> {
     }
   }
 
+  Future<void> updateCategory({
+    required String id,
+    required String name,
+    required String autonomyMode,
+    String extraInstructions = '',
+  }) async {
+    try {
+      await _configRepo.updateCategory(
+        id,
+        CategoryDto(
+          id: id,
+          name: name.trim(),
+          autonomyMode: autonomyMode,
+          extraInstructions: extraInstructions.trim(),
+        ),
+      );
+      await loadAll();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _msg(e)));
+    }
+  }
+
   Future<void> deleteCategory(String id) async {
     try {
       await _configRepo.deleteCategory(id);
@@ -145,6 +167,7 @@ class SettingsCubit extends Cubit<SettingsState> {
     required String name,
     required int historyDays,
     String? autonomyOverride,
+    bool autoDiscover = true,
   }) async {
     final validation = validateHistoryDays(historyDays);
     if (!validation.isValid) {
@@ -156,6 +179,68 @@ class SettingsCubit extends Cubit<SettingsState> {
         wahaChatId: wahaChatId,
         categoryId: categoryId,
         name: name,
+        historyDays: historyDays,
+        autonomyOverride: autonomyOverride,
+        autoDiscover: autoDiscover,
+      );
+      await loadAll();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _msg(e)));
+    }
+  }
+
+  Future<void> addChatsBatch({
+    required String categoryId,
+    required List<({String wahaChatId, String name})> chats,
+    required int historyDays,
+    String? autonomyOverride,
+    required bool autoDiscover,
+  }) async {
+    final validation = validateHistoryDays(historyDays);
+    if (!validation.isValid) {
+      emit(state.copyWith(errorMessage: validation.message));
+      return;
+    }
+    try {
+      final res = await _configRepo.createChatsBatch(
+        categoryId: categoryId,
+        chats: chats,
+        historyDays: historyDays,
+        autonomyOverride: autonomyOverride,
+        autoDiscover: autoDiscover,
+      );
+      await loadAll();
+      final createdCount = res.created.length;
+      final skippedCount = res.skipped.length;
+      final base = createdCount == 1
+          ? '1 chat agregado'
+          : '$createdCount chats agregados';
+      final feedback = skippedCount > 0
+          ? '$base ($skippedCount omitidos por estar ya agregados)'
+          : base;
+      emit(state.copyWith(feedbackMessage: feedback));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _msg(e)));
+    }
+  }
+
+  Future<void> updateChat({
+    required String id,
+    required String name,
+    required String categoryId,
+    required int historyDays,
+    String? autonomyOverride,
+  }) async {
+    final validation = validateHistoryDays(historyDays);
+    if (!validation.isValid) {
+      emit(state.copyWith(errorMessage: validation.message));
+      return;
+    }
+    try {
+      await _configRepo.updateChat(
+        id,
+        name: name.trim(),
+        categoryId: categoryId,
         historyDays: historyDays,
         autonomyOverride: autonomyOverride,
       );
@@ -212,9 +297,35 @@ class SettingsCubit extends Cubit<SettingsState> {
     }
   }
 
+  Future<DiscoveryPreviewResultDto?> previewDiscovery({
+    required String chatId,
+    required List<DiscoveryTopicDto> topics,
+    required List<String> customNoise,
+  }) async {
+    try {
+      return await _configRepo.previewDiscovery(
+        chatId,
+        topics: topics,
+        customNoise: customNoise,
+      );
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _msg(e)));
+      return null;
+    }
+  }
+
   Future<void> createRule(RuleDto rule) async {
     try {
       await _configRepo.createRule(rule);
+      await loadAll();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _msg(e)));
+    }
+  }
+
+  Future<void> updateRule(String id, RuleDto rule) async {
+    try {
+      await _configRepo.updateRule(id, rule.toJson());
       await loadAll();
     } catch (e) {
       emit(state.copyWith(errorMessage: _msg(e)));

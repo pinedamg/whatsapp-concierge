@@ -60,12 +60,12 @@ func (o *OpenAICompatAdapter) Analyze(ctx context.Context, req ports.LLMAnalyzeR
 	return out, raw, err
 }
 
-func (o *OpenAICompatAdapter) Discover(ctx context.Context, groupName, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
+func (o *OpenAICompatAdapter) Discover(ctx context.Context, groupName, categoryAutonomy, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
 	schema, err := ReflectSchema[domain.DiscoveryProposal]()
 	if err != nil {
 		return nil, "", err
 	}
-	sys, usr := BuildDiscoveryPrompt(groupName, sampleMessages)
+	sys, usr := BuildDiscoveryPrompt(groupName, categoryAutonomy, sampleMessages)
 	raw, err := o.complete(ctx, "discovery_proposal", sys, usr, schema)
 	if err != nil {
 		return nil, raw, err

@@ -30,26 +30,32 @@ func NewHeuristicFilter() *HeuristicFilter {
 // IsNoise returns true if a message should be discarded at Level 0.
 // Messages with images are never discarded at Level 0.
 func (f *HeuristicFilter) IsNoise(body string, hasImage bool, customNoise []string) bool {
+	isNoise, _ := f.ClassifyNoiseReason(body, hasImage, customNoise)
+	return isNoise
+}
+
+// ClassifyNoiseReason evaluates Level 0 noise filtering and returns the discard reason.
+func (f *HeuristicFilter) ClassifyNoiseReason(body string, hasImage bool, customNoise []string) (bool, string) {
 	if hasImage {
-		return false
+		return false, ""
 	}
 	trimmed := strings.TrimSpace(body)
 	if len([]rune(trimmed)) < f.minLen {
-		return true
+		return true, "short_or_empty"
 	}
 	norm := normalizeText(trimmed)
 	if norm == "" {
-		return true
+		return true, "short_or_empty"
 	}
 	if _, ok := defaultNoisePhrases[norm]; ok {
-		return true
+		return true, "default_noise"
 	}
 	for _, phrase := range customNoise {
 		if n := normalizeText(phrase); n != "" && norm == n {
-			return true
+			return true, "custom_noise"
 		}
 	}
-	return false
+	return false, ""
 }
 
 func normalizeText(s string) string {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
+	"time"
 
 	"whatsapp-concierge/backend/internal/adapters/inbound/http/webui"
 	"whatsapp-concierge/backend/internal/core/domain"
@@ -22,11 +24,13 @@ type ServerDeps struct {
 	Chats       ports.ChatRepository
 	Rules       ports.RuleRepository
 	Threads     ports.ThreadRepository
+	Messages    ports.MessageRepository
 	Approvals   ports.ApprovalRepository
 	Audits      ports.AuditRepository
 	Corrections ports.CorrectionRepository
 	Settings    ports.SettingsRepository
 	FCMTokens   ports.FCMTokenRepository
+	Queue       ports.JobQueue
 	Box         ports.SecretBox
 
 	WAHA     ports.WhatsAppGateway
@@ -40,6 +44,7 @@ type ServerDeps struct {
 	ApprovalSvc  *services.ApprovalService
 	DiscoverySvc *services.DiscoveryService
 	DryRunSvc    *services.DryRunService
+	SandboxSvc   *services.SandboxService
 
 	GetLLM         func() ports.LLMGateway
 	GetLLMSettings func(ctx context.Context) domain.LLMSettings
@@ -48,8 +53,12 @@ type ServerDeps struct {
 
 // Server exposes the REST API v1, WAHA webhook, SSE stream, and embedded Flutter Web UI.
 type Server struct {
-	d      ServerDeps
-	router http.Handler
+	d                 ServerDeps
+	router            http.Handler
+	wahaStateMu       sync.Mutex
+	wahaDisconnected  bool
+	wahaReconnectedAt time.Time
+	lastWebhookAt     time.Time
 }
 
 func NewServer(d ServerDeps) *Server {
@@ -100,11 +109,15 @@ func (s *Server) buildRouter() http.Handler {
 
 	api.HandleFunc("GET /api/v1/chats", s.handleListChats)
 	api.HandleFunc("POST /api/v1/chats", s.handleCreateChat)
+	api.HandleFunc("POST /api/v1/chats/batch", s.handleCreateChatsBatch)
 	api.HandleFunc("PATCH /api/v1/chats/{id}", s.handleUpdateChat)
 	api.HandleFunc("DELETE /api/v1/chats/{id}", s.handleDeleteChat)
 	api.HandleFunc("POST /api/v1/chats/refresh", s.handleRefreshChats)
 	api.HandleFunc("POST /api/v1/chats/{id}/discovery/apply", s.handleDiscoveryApply)
 	api.HandleFunc("POST /api/v1/chats/{id}/discovery/retry", s.handleDiscoveryRetry)
+	api.HandleFunc("POST /api/v1/chats/{id}/discovery/preview", s.handleDiscoveryPreview)
+	api.HandleFunc("GET /api/v1/chats/{id}/messages", s.handleChatMessages)
+	api.HandleFunc("POST /api/v1/chats/{id}/sandbox/simulate", s.handleChatSandboxSimulate)
 
 	api.HandleFunc("GET /api/v1/rules", s.handleListRules)
 	api.HandleFunc("POST /api/v1/rules", s.handleCreateRule)

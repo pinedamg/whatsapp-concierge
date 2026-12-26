@@ -7,6 +7,7 @@ import '../../features/onboarding/connections_page.dart';
 import '../../features/onboarding/onboarding_cubit.dart';
 import '../../features/onboarding/onboarding_page.dart';
 import '../../features/onboarding/server_setup_page.dart';
+import '../../features/settings/chat_inspector_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../constants/app_constants.dart';
 import '../models/models.dart';
@@ -77,6 +78,13 @@ GoRouter buildAppRouter({
           GoRoute(
             path: AppConstants.routeSettings,
             builder: (context, state) => const SettingsPage(),
+          ),
+          GoRoute(
+            path: '/settings/chats/:id/inspector',
+            builder: (context, state) => ChatInspectorPage(
+              chatId: state.pathParameters['id'] ?? '',
+              configRepository: configRepository,
+            ),
           ),
           GoRoute(
             path: AppConstants.routeConnections,

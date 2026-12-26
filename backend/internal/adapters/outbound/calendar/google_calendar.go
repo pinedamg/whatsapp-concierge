@@ -24,6 +24,7 @@ type GoogleCalendarAdapter struct {
 	oauthCfg *oauth2.Config
 	settings ports.SettingsRepository
 	box      ports.SecretBox
+	location *time.Location
 	mu       sync.Mutex
 }
 
@@ -44,7 +45,27 @@ func NewGoogleCalendarAdapter(clientID, clientSecret, redirectURL string, settin
 		oauthCfg: cfg,
 		settings: settings,
 		box:      box,
+		location: time.UTC,
 	}
+}
+
+// SetTimezone configures the IANA timezone used when scheduling timed Calendar events.
+func (g *GoogleCalendarAdapter) SetTimezone(tz string) error {
+	trimmed := strings.TrimSpace(tz)
+	if trimmed == "" {
+		g.mu.Lock()
+		g.location = time.UTC
+		g.mu.Unlock()
+		return nil
+	}
+	loc, err := time.LoadLocation(trimmed)
+	if err != nil {
+		return err
+	}
+	g.mu.Lock()
+	g.location = loc
+	g.mu.Unlock()
+	return nil
 }
 
 func (g *GoogleCalendarAdapter) IsConfigured() bool {
@@ -115,24 +136,43 @@ func (g *GoogleCalendarAdapter) CreateEvent(ctx context.Context, in ports.Calend
 		Description: in.Description,
 		Location:    in.Location,
 	}
-	if strings.TrimSpace(in.Time) == "" {
-		ev.Start = &gcal.EventDateTime{Date: in.Date}
-		ev.End = &gcal.EventDateTime{Date: in.Date}
-	} else {
-		start, err := time.Parse("2006-01-02 15:04", in.Date+" "+in.Time)
-		if err != nil {
-			return "", fmt.Errorf("parse event datetime: %w", err)
-		}
-		end := start.Add(time.Hour)
-		ev.Start = &gcal.EventDateTime{DateTime: start.Format(time.RFC3339)}
-		ev.End = &gcal.EventDateTime{DateTime: end.Format(time.RFC3339)}
+	g.mu.Lock()
+	loc := g.location
+	g.mu.Unlock()
+	if loc == nil {
+		loc = time.UTC
 	}
+
+	startDT, endDT, err := buildEventDateTimes(in.Date, in.Time, loc)
+	if err != nil {
+		return "", err
+	}
+	ev.Start = startDT
+	ev.End = endDT
 
 	created, err := srv.Events.Insert(calID, ev).Context(ctx).Do()
 	if err != nil {
 		return "", fmt.Errorf("calendar insert: %w", err)
 	}
 	return created.Id, nil
+}
+
+func buildEventDateTimes(dateStr, timeStr string, loc *time.Location) (*gcal.EventDateTime, *gcal.EventDateTime, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	if strings.TrimSpace(timeStr) == "" {
+		return &gcal.EventDateTime{Date: dateStr}, &gcal.EventDateTime{Date: dateStr}, nil
+	}
+	start, err := time.ParseInLocation("2006-01-02 15:04", dateStr+" "+timeStr, loc)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse event datetime: %w", err)
+	}
+	end := start.Add(time.Hour)
+	tz := loc.String()
+	return &gcal.EventDateTime{DateTime: start.Format(time.RFC3339), TimeZone: tz},
+		&gcal.EventDateTime{DateTime: end.Format(time.RFC3339), TimeZone: tz},
+		nil
 }
 
 func (g *GoogleCalendarAdapter) saveToken(ctx context.Context, tok *oauth2.Token) error {

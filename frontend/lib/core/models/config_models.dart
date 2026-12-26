@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import '../constants/app_constants.dart';
+import 'discovery_models.dart';
 
 class CategoryDto extends Equatable {
   const CategoryDto({
@@ -30,87 +31,6 @@ class CategoryDto extends Equatable {
 
   @override
   List<Object?> get props => [id, name, autonomyMode, extraInstructions];
-}
-
-class DiscoveryTopicDto extends Equatable {
-  const DiscoveryTopicDto({
-    required this.name,
-    required this.suggestedAction,
-    required this.keywords,
-    this.extraInstructions = '',
-    this.selected = true,
-  });
-
-  final String name;
-  final String suggestedAction;
-  final List<String> keywords;
-  final String extraInstructions;
-  final bool selected;
-
-  factory DiscoveryTopicDto.fromJson(Map<String, dynamic> json) =>
-      DiscoveryTopicDto(
-        name: json['name'] as String? ?? '',
-        suggestedAction:
-            (json['suggested_action'] ?? json['action']) as String? ??
-                'approval',
-        keywords: (json['keywords'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-        extraInstructions: json['extra_instructions'] as String? ?? '',
-      );
-
-  Map<String, dynamic> toApplyJson() => {
-        'name': name,
-        'action': suggestedAction,
-        'keywords': keywords,
-        'extra_instructions': extraInstructions,
-      };
-
-  DiscoveryTopicDto copyWith({
-    String? name,
-    String? suggestedAction,
-    List<String>? keywords,
-    String? extraInstructions,
-    bool? selected,
-  }) =>
-      DiscoveryTopicDto(
-        name: name ?? this.name,
-        suggestedAction: suggestedAction ?? this.suggestedAction,
-        keywords: keywords ?? this.keywords,
-        extraInstructions: extraInstructions ?? this.extraInstructions,
-        selected: selected ?? this.selected,
-      );
-
-  @override
-  List<Object?> get props =>
-      [name, suggestedAction, keywords, extraInstructions, selected];
-}
-
-class DiscoveryProposalDto extends Equatable {
-  const DiscoveryProposalDto({
-    required this.groupSummary,
-    required this.topics,
-    required this.noiseExamples,
-  });
-
-  final String groupSummary;
-  final List<DiscoveryTopicDto> topics;
-  final List<String> noiseExamples;
-
-  factory DiscoveryProposalDto.fromJson(Map<String, dynamic> json) =>
-      DiscoveryProposalDto(
-        groupSummary: json['group_summary'] as String? ?? '',
-        topics: (json['topics'] as List<dynamic>? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(DiscoveryTopicDto.fromJson)
-            .toList(),
-        noiseExamples: (json['noise_examples'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-      );
-
-  @override
-  List<Object?> get props => [groupSummary, topics, noiseExamples];
 }
 
 class ChatDto extends Equatable {
@@ -239,6 +159,33 @@ class AvailableChatDto extends Equatable {
         lastMessageAt,
         lastMessagePreview,
       ];
+}
+
+class BatchCreateChatsResult extends Equatable {
+  const BatchCreateChatsResult({
+    required this.created,
+    required this.skipped,
+    required this.discoveryEnqueued,
+  });
+
+  final List<ChatDto> created;
+  final List<String> skipped;
+  final int discoveryEnqueued;
+
+  factory BatchCreateChatsResult.fromJson(Map<String, dynamic> json) =>
+      BatchCreateChatsResult(
+        created: (json['created'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ChatDto.fromJson)
+            .toList(),
+        skipped: (json['skipped'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        discoveryEnqueued: json['discovery_enqueued'] as int? ?? 0,
+      );
+
+  @override
+  List<Object?> get props => [created, skipped, discoveryEnqueued];
 }
 
 class RuleDto extends Equatable {

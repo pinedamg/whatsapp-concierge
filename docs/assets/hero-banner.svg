@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="WhatsApp Concierge">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="52%" stop-color="#0e221e"/>
+      <stop offset="100%" stop-color="#0f3d32"/>
+    </linearGradient>
+    <radialGradient id="glowCenter" cx="50%" cy="50%" r="40%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#0d9488" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0d1117" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="84%" cy="50%" r="28%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0d1117" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="prism" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.35"/>
+      <stop offset="50%" stop-color="#10b981" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#065f46" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="prismStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#10b981" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="lineFlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#64748b" stop-opacity="0.15"/>
+      <stop offset="50%" stop-color="#34d399" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.25"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#94a3b8" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="420" rx="18" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="18" fill="url(#grid)"/>
+  <rect width="1280" height="420" rx="18" fill="url(#glowCenter)"/>
+  <rect width="1280" height="420" rx="18" fill="url(#glowRight)"/>
+
+  <!-- Subtle Flow Connectors -->
+  <path d="M 270 150 C 370 150, 440 198, 560 210" fill="none" stroke="url(#lineFlow)" stroke-width="1.8" stroke-dasharray="5 6"/>
+  <path d="M 290 215 C 390 215, 450 212, 560 212" fill="none" stroke="url(#lineFlow)" stroke-width="1.8"/>
+  <path d="M 260 280 C 365 280, 445 226, 560 214" fill="none" stroke="url(#lineFlow)" stroke-width="1.8" stroke-dasharray="5 6"/>
+
+  <path d="M 720 210 C 805 204, 860 148, 930 140" fill="none" stroke="url(#lineFlow)" stroke-width="1.8"/>
+  <path d="M 720 212 C 805 212, 860 212, 930 212" fill="none" stroke="url(#lineFlow)" stroke-width="2"/>
+  <path d="M 720 214 C 805 220, 860 276, 930 284" fill="none" stroke="url(#lineFlow)" stroke-width="1.8"/>
+
+  <!-- Left: Noisy Chat Bubbles -->
+  <g opacity="0.55">
+    <rect x="86" y="102" width="144" height="36" rx="14" fill="#1e293b" stroke="#475569" stroke-opacity="0.45"/>
+    <circle cx="110" cy="120" r="5" fill="#64748b"/>
+    <rect x="124" y="116" width="84" height="8" rx="4" fill="#64748b" fill-opacity="0.6"/>
+  </g>
+  <g opacity="0.72">
+    <rect x="114" y="150" width="176" height="40" rx="16" fill="#1e293b" stroke="#475569" stroke-opacity="0.55"/>
+    <rect x="134" y="164" width="102" height="7" rx="3.5" fill="#94a3b8" fill-opacity="0.65"/>
+    <rect x="134" y="176" width="64" height="5" rx="2.5" fill="#64748b" fill-opacity="0.45"/>
+  </g>
+  <g opacity="0.82">
+    <rect x="78" y="200" width="212" height="44" rx="16" fill="#1e293b" stroke="#10b981" stroke-opacity="0.28"/>
+    <circle cx="102" cy="222" r="9" fill="#0f766e" fill-opacity="0.55"/>
+    <rect x="120" y="214" width="140" height="7" rx="3.5" fill="#cbd5e1" fill-opacity="0.68"/>
+    <rect x="120" y="226" width="90" height="6" rx="3" fill="#64748b" fill-opacity="0.5"/>
+  </g>
+  <g opacity="0.5">
+    <rect x="108" y="258" width="152" height="36" rx="14" fill="#1e293b" stroke="#475569" stroke-opacity="0.4"/>
+    <rect x="128" y="272" width="96" height="7" rx="3.5" fill="#64748b" fill-opacity="0.55"/>
+  </g>
+  <g opacity="0.38">
+    <rect x="148" y="304" width="110" height="28" rx="12" fill="#1e293b" stroke="#475569" stroke-opacity="0.35"/>
+    <rect x="166" y="315" width="66" height="6" rx="3" fill="#64748b" fill-opacity="0.45"/>
+  </g>
+
+  <!-- Center: Deterministic Glass Shield / 4-Level Gate -->
+  <g transform="translate(640, 212)">
+    <polygon points="0,-104 82,-64 82,42 0,104 -82,42 -82,-64" fill="url(#prism)" stroke="url(#prismStroke)" stroke-width="2.2"/>
+    <polygon points="0,-82 62,-50 62,32 0,80 -62,32 -62,-50" fill="none" stroke="#a7f3d0" stroke-opacity="0.26" stroke-width="1.2"/>
+    <!-- 4 deterministic pipeline bars -->
+    <rect x="-34" y="-38" width="68" height="9" rx="4.5" fill="#6ee7b7" fill-opacity="0.88"/>
+    <rect x="-26" y="-20" width="52" height="9" rx="4.5" fill="#34d399" fill-opacity="0.78"/>
+    <rect x="-18" y="-2" width="36" height="9" rx="4.5" fill="#10b981" fill-opacity="0.82"/>
+    <!-- Checkmark core -->
+    <circle cx="0" cy="36" r="18" fill="#064e3b" stroke="#6ee7b7" stroke-width="2"/>
+    <path d="M -7 36 L -2 41 L 8 30" fill="none" stroke="#6ee7b7" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Right: Clean Structured Action Cards -->
+  <!-- Card 1: Summary -->
+  <g transform="translate(930, 102)">
+    <rect width="268" height="72" rx="14" fill="#111c1a" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.4"/>
+    <rect x="16" y="18" width="34" height="34" rx="10" fill="#10b981" fill-opacity="0.18" stroke="#34d399" stroke-opacity="0.45"/>
+    <rect x="25" y="29" width="16" height="3" rx="1.5" fill="#6ee7b7"/>
+    <rect x="25" y="36" width="12" height="3" rx="1.5" fill="#6ee7b7" fill-opacity="0.75"/>
+    <rect x="64" y="21" width="142" height="9" rx="4.5" fill="#e2e8f0" fill-opacity="0.9"/>
+    <rect x="64" y="38" width="176" height="7" rx="3.5" fill="#94a3b8" fill-opacity="0.65"/>
+  </g>
+
+  <!-- Card 2: Calendar Event -->
+  <g transform="translate(930, 184)">
+    <rect width="268" height="72" rx="14" fill="#111c1a" stroke="#14b8a6" stroke-opacity="0.52" stroke-width="1.4"/>
+    <rect x="16" y="18" width="34" height="34" rx="10" fill="#14b8a6" fill-opacity="0.18" stroke="#2dd4bf" stroke-opacity="0.45"/>
+    <rect x="23" y="26" width="20" height="19" rx="4" fill="none" stroke="#5eead4" stroke-width="1.8"/>
+    <line x1="23" y1="32" x2="43" y2="32" stroke="#5eead4" stroke-width="1.6"/>
+    <rect x="64" y="21" width="122" height="9" rx="4.5" fill="#f1f5f9" fill-opacity="0.92"/>
+    <rect x="64" y="38" width="100" height="7" rx="3.5" fill="#5eead4" fill-opacity="0.72"/>
+    <rect x="198" y="22" width="52" height="24" rx="12" fill="#10b981" fill-opacity="0.22" stroke="#34d399" stroke-opacity="0.6"/>
+    <path d="M 218 34 L 222 38 L 230 30" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Card 3: Approval Pill -->
+  <g transform="translate(930, 266)">
+    <rect width="268" height="58" rx="14" fill="#111c1a" stroke="#34d399" stroke-opacity="0.42" stroke-width="1.4"/>
+    <rect x="16" y="16" width="26" height="26" rx="13" fill="#10b981" fill-opacity="0.24" stroke="#6ee7b7" stroke-opacity="0.65"/>
+    <path d="M 24 29 L 27.5 32.5 L 34 25.5" fill="none" stroke="#6ee7b7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="56" y="20" width="128" height="8" rx="4" fill="#e2e8f0" fill-opacity="0.88"/>
+    <rect x="56" y="34" width="84" height="6" rx="3" fill="#94a3b8" fill-opacity="0.58"/>
+    <rect x="198" y="18" width="52" height="22" rx="11" fill="#0f766e" fill-opacity="0.35" stroke="#2dd4bf" stroke-opacity="0.55"/>
+    <rect x="210" y="26" width="28" height="6" rx="3" fill="#99f6e4" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Title Overlay (crisp vector typography) -->
+  <g text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="640" y="54" fill="#f8fafc" font-size="30" font-weight="700" letter-spacing="0.4">WhatsApp Concierge</text>
+    <text x="640" y="80" fill="#6ee7b7" font-size="13" font-weight="600" letter-spacing="2.4">NOISE FILTER &#183; HUMAN-IN-THE-LOOP &#183; SELF-HOSTED</text>
+    <text x="640" y="378" fill="#94a3b8" font-size="12.5" letter-spacing="0.5">Go 1.27 Hexagonal Backend &#183; 4-Level Pipeline (0&#8211;3) &#183; WAHA Anti-Ban &#183; Flutter Android &amp; Web</text>
+  </g>
+
+  <!-- Outer border -->
+  <rect x="1" y="1" width="1278" height="418" rx="17" fill="none" stroke="#34d399" stroke-opacity="0.18" stroke-width="1.5"/>
+</svg>

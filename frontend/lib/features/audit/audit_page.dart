@@ -93,6 +93,78 @@ class _AuditPageState extends State<AuditPage> {
                           value: state.includeNoise,
                           onChanged: cubit.toggleIncludeNoise,
                         ),
+                        const SizedBox(height: AppConstants.spaceSm),
+                        Wrap(
+                          spacing: AppConstants.spaceSm,
+                          runSpacing: AppConstants.spaceSm,
+                          children: [
+                            SizedBox(
+                              width: 220,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: state.chatIdFilter,
+                                decoration: const InputDecoration(
+                                  labelText: 'Chat',
+                                  isDense: true,
+                                ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '',
+                                    child: Text('Todos'),
+                                  ),
+                                  for (final c in state.chats)
+                                    DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text(
+                                        c.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (v) =>
+                                    cubit.setChatFilter(v ?? ''),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 180,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: state.statusFilter,
+                                decoration: const InputDecoration(
+                                  labelText: 'Estado',
+                                  isDense: true,
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: '',
+                                    child: Text('Todos'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'executed',
+                                    child: Text('Ejecutado'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'pending',
+                                    child: Text('Pendiente'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'discarded',
+                                    child: Text('Descartado'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'rejected',
+                                    child: Text('Rechazado'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'error',
+                                    child: Text('Error'),
+                                  ),
+                                ],
+                                onChanged: (v) =>
+                                    cubit.setStatusFilter(v ?? ''),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppConstants.spaceMd),
                         for (final log in state.logs)
                           Card(
                             margin: const EdgeInsets.only(

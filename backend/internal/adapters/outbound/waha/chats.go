@@ -165,6 +165,7 @@ func (c *Client) ListMessages(ctx context.Context, sessionName, chatID string, l
 				PushName string `json:"PushName"`
 			} `json:"Info"`
 			NotifyName string `json:"notifyName"`
+			PushName   string `json:"pushName"`
 		} `json:"_data"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
@@ -185,10 +186,20 @@ func (c *Client) ListMessages(ctx context.Context, sessionName, chatID string, l
 		}
 		senderName := ""
 		if m.Data != nil {
-			if m.Data.Info != nil && m.Data.Info.PushName != "" {
-				senderName = m.Data.Info.PushName
-			} else if m.Data.NotifyName != "" {
-				senderName = m.Data.NotifyName
+			switch {
+			case m.Data.Info != nil && strings.TrimSpace(m.Data.Info.PushName) != "":
+				senderName = strings.TrimSpace(m.Data.Info.PushName)
+			case strings.TrimSpace(m.Data.NotifyName) != "":
+				senderName = strings.TrimSpace(m.Data.NotifyName)
+			case strings.TrimSpace(m.Data.PushName) != "":
+				senderName = strings.TrimSpace(m.Data.PushName)
+			}
+		}
+		if senderName == "" && sender != "" {
+			if idx := strings.Index(sender, "@"); idx > 0 {
+				senderName = sender[:idx]
+			} else {
+				senderName = sender
 			}
 		}
 		hasImage := m.HasMedia && m.Media != nil && strings.HasPrefix(m.Media.Mimetype, "image/")

@@ -1,0 +1,22 @@
+# WhatsApp Concierge
+
+> Self-hosted WhatsApp AI Concierge with a 4-level deterministic pipeline (0–3), Human-in-the-Loop approvals with 5-second server-backed Undo, WAHA anti-ban human emulation, Go 1.27 hexagonal backend (CGO_ENABLED=0), and Flutter Android/Web client.
+
+## Key Docs
+- [README.md](README.md): Overview, architecture diagram, quick start, configuration table, and non-goals.
+- [AGENTS.md](AGENTS.md): Mandatory operating laws (HAI/NN/g guidelines, autonomy non-escalation, WAHA anti-ban sequence, language conventions).
+- [docs/AI_GUIDE.md](docs/AI_GUIDE.md): Hexagonal architecture map, REST/SSE contracts, invariants, and verification commands.
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md): End-user manual in Spanish.
+- [docs/gemini-rate-limits-and-backoff.md](docs/gemini-rate-limits-and-backoff.md): Gemini pacing and backoff reference.
+
+## Entrypoints & Structure
+- `backend/cmd/server/main.go`: Go composition root (embedded tzdata, SQLite WAL writer/reader pools, goqite queues, HTTP + SSE + embedded webui).
+- `backend/internal/core/`: Pure domain, ports, and services (zero framework or I/O dependencies).
+- `backend/internal/adapters/`: Inbound HTTP/webhook/webui and outbound sqlite, waha, llm, calendar, fcm, ocr, classifier, sse.
+- `frontend/lib/`: Flutter Android APK + embedded Web PWA (`flutter_bloc`, `go_router`, `dio`, SSE).
+- `deploy/docker-compose.yml`: Two-container stack (`whatsapp-concierge` + `waha` GOWS engine) ready for Coolify / Traefik v3.
+- `.github/workflows/release.yml`: Web+Go GHCR image build and Obtainium-compatible signed APK GitHub Release workflow.
+
+## Verification
+- Backend: `cd backend && CGO_ENABLED=0 go vet ./... && go test -race -count=1 ./...`
+- Frontend: `task frontend:test`

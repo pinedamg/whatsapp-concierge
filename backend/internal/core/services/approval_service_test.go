@@ -81,15 +81,22 @@ type stubLLM struct {
 	model         string
 	discoverCalls int
 	proposal      *domain.DiscoveryProposal
+	analysis      *domain.LLMAnalysis
 	err           error
 }
 
 func (s *stubLLM) Provider() string { return s.provider }
 func (s *stubLLM) Model() string    { return s.model }
 func (s *stubLLM) Analyze(_ context.Context, _ ports.LLMAnalyzeRequest) (*domain.LLMAnalysis, string, error) {
+	if s.err != nil {
+		return nil, "", s.err
+	}
+	if s.analysis != nil {
+		return s.analysis, "", nil
+	}
 	return nil, "", errors.New("should not be called")
 }
-func (s *stubLLM) Discover(_ context.Context, _, _ string) (*domain.DiscoveryProposal, string, error) {
+func (s *stubLLM) Discover(_ context.Context, _, _, _ string) (*domain.DiscoveryProposal, string, error) {
 	s.discoverCalls++
 	if s.err != nil {
 		return nil, "", s.err
@@ -124,6 +131,9 @@ func (m *memApprovalRepo) ListPending(_ context.Context) ([]domain.ApprovalReque
 func (m *memApprovalRepo) CountPending(_ context.Context) (int, error) {
 	list, _ := m.ListPending(context.Background())
 	return len(list), nil
+}
+func (m *memApprovalRepo) CountConsecutiveUneditedByRule(_ context.Context, _ string) (int, error) {
+	return 0, nil
 }
 func (m *memApprovalRepo) Update(_ context.Context, a *domain.ApprovalRequest) error {
 	cp := *a
@@ -182,8 +192,14 @@ func (m *memRuleRepo) GetByID(_ context.Context, id string) (*domain.Rule, error
 	return nil, domain.ErrNotFound
 }
 func (m *memRuleRepo) List(_ context.Context) ([]domain.Rule, error)           { return nil, nil }
-func (m *memRuleRepo) ListByCategory(_ context.Context, _ string) ([]domain.Rule, error) {
-	return nil, nil
+func (m *memRuleRepo) ListByCategory(_ context.Context, catID string) ([]domain.Rule, error) {
+	var out []domain.Rule
+	for _, r := range m.items {
+		if r.CategoryID == catID {
+			out = append(out, *r)
+		}
+	}
+	return out, nil
 }
 func (m *memRuleRepo) Update(_ context.Context, r *domain.Rule) error {
 	cp := *r

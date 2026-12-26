@@ -45,6 +45,8 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusBadRequest, "validation_error", err.Error())
 	case errors.Is(err, domain.ErrUnauthorized), errors.Is(err, domain.ErrInvalidHMAC):
 		writeError(w, r, http.StatusUnauthorized, "unauthorized", err.Error())
+	case errors.Is(err, domain.ErrRateLimited):
+		writeError(w, r, http.StatusTooManyRequests, "rate_limited", err.Error())
 	default:
 		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
 	}

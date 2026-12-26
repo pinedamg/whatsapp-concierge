@@ -145,6 +145,9 @@ func (f *fakeQueue) EnqueueApprovalExecution(_ context.Context, approvalID strin
 	f.delays = append(f.delays, delay)
 	return id, nil
 }
+func (f *fakeQueue) EnqueueDiscovery(_ context.Context, chatID string) (string, error) {
+	return "disc-job-" + chatID, nil
+}
 func (f *fakeQueue) DeleteApprovalJob(_ context.Context, jobID string) error {
 	delete(f.approvalJobs, jobID)
 	return nil

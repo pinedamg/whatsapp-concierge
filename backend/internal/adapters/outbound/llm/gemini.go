@@ -64,12 +64,12 @@ func (g *GeminiAdapter) Analyze(ctx context.Context, req ports.LLMAnalyzeRequest
 	return out, raw, err
 }
 
-func (g *GeminiAdapter) Discover(ctx context.Context, groupName, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
+func (g *GeminiAdapter) Discover(ctx context.Context, groupName, categoryAutonomy, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
 	schema, err := ReflectSchema[domain.DiscoveryProposal]()
 	if err != nil {
 		return nil, "", err
 	}
-	sys, usr := BuildDiscoveryPrompt(groupName, sampleMessages)
+	sys, usr := BuildDiscoveryPrompt(groupName, categoryAutonomy, sampleMessages)
 	raw, err := g.complete(ctx, sys, usr, schema)
 	if err != nil {
 		return nil, raw, err
@@ -156,12 +156,15 @@ func (g *GeminiAdapter) doSingleRequest(ctx context.Context, payload map[string]
 	if err != nil {
 		return nil, err
 	}
-	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent?key=%s", g.baseURL, g.model, g.apiKey)
+	url := fmt.Sprintf("%s/v1beta/models/%s:generateContent", g.baseURL, g.model)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if g.apiKey != "" {
+		req.Header.Set("x-goog-api-key", g.apiKey)
+	}
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
 		return nil, err

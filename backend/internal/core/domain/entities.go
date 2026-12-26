@@ -258,11 +258,12 @@ type DryRunResult struct {
 
 // ComponentHealth describes a subsystem's health status.
 type ComponentHealth struct {
-	Status   string `json:"status"`
-	Session  string `json:"session,omitempty"`
-	Provider string `json:"provider,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Warning  string `json:"warning,omitempty"`
+	Status        string     `json:"status"`
+	Session       string     `json:"session,omitempty"`
+	Provider      string     `json:"provider,omitempty"`
+	Model         string     `json:"model,omitempty"`
+	Warning       string     `json:"warning,omitempty"`
+	LastWebhookAt *time.Time `json:"last_webhook_at,omitempty"`
 }
 
 // HealthReport is returned by GET /api/v1/health.

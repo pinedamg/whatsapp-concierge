@@ -6,6 +6,7 @@ import 'dash_cubit.dart';
 import 'dash_labels.dart';
 import 'dash_state.dart';
 import 'widgets/approval_card.dart';
+import 'widgets/category_empty_state.dart';
 import 'widgets/edit_approval_sheet.dart';
 import 'widgets/thread_card.dart';
 
@@ -168,7 +169,7 @@ class _PendingList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<DashCubit>();
-    if (state.pendingApprovals.isEmpty) {
+    if (state.pendingApprovals.isEmpty && state.promotionSuggestions.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -193,29 +194,56 @@ class _PendingList extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
         child: RefreshIndicator(
           onRefresh: cubit.refreshPending,
-          child: ListView.separated(
+          child: ListView(
             padding: const EdgeInsets.all(AppConstants.spaceLg),
-            itemCount: state.pendingApprovals.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(height: AppConstants.spaceMd),
-            itemBuilder: (context, index) {
-              final card = state.pendingApprovals[index];
-              return ApprovalCard(
-                card: card,
-                highlighted: card.id == state.highlightedApprovalId,
-                messages: state.expandedMessages[card.threadId],
-                ruleName: state.expandedRuleNames[card.threadId] ?? '',
-                onExpand: () => cubit.loadThreadMessages(card.threadId),
-                onApprove: () => cubit.approve(card.id),
-                onEdit: () => onEdit(card),
-                onReject: (reason) => cubit.reject(card.id, reason: reason),
-                onQuickReply: (text, replyToId) => cubit.sendQuickReply(
-                  card.threadId,
-                  text: text,
-                  replyToMessageId: replyToId,
+            children: [
+              for (final p in state.promotionSuggestions)
+                Card(
+                  margin: const EdgeInsets.only(bottom: AppConstants.spaceMd),
+                  child: ListTile(
+                    leading: const Icon(Icons.auto_awesome_outlined),
+                    title: Text('¿Pasar "${p.ruleName}" a Autónomo?'),
+                    subtitle: Text(
+                      'Aprobaste ${p.consecutiveApprovals} tarjetas seguidas sin cambios.',
+                    ),
+                    trailing: Wrap(
+                      spacing: AppConstants.spaceXs,
+                      children: [
+                        TextButton(
+                          onPressed: () =>
+                              cubit.dismissPromotionSuggestion(p.ruleId),
+                          child: const Text('Ahora no'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () => cubit.promoteRule(p.ruleId),
+                          child: const Text('Pasar'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              );
-            },
+              for (final card in state.pendingApprovals)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppConstants.spaceMd),
+                  child: ApprovalCard(
+                    card: card,
+                    highlighted: card.id == state.highlightedApprovalId,
+                    messages: state.expandedMessages[card.threadId],
+                    ruleName: state.expandedRuleNames[card.threadId] ?? '',
+                    onExpand: () => cubit.loadThreadMessages(card.threadId),
+                    onApprove: () => cubit.approve(card.id),
+                    onApproveWithPayload: (payload) =>
+                        cubit.editAndApprove(card.id, payload),
+                    onEdit: () => onEdit(card),
+                    onReject: (reason) => cubit.reject(card.id, reason: reason),
+                    onQuickReply: (text, replyToId) => cubit.sendQuickReply(
+                      card.threadId,
+                      text: text,
+                      replyToMessageId: replyToId,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -232,14 +260,7 @@ class _CategoryFeed extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<DashCubit>();
     if (state.threads.isEmpty) {
-      return Center(
-        child: Text(
-          state.unreadOnly
-              ? 'No hay hilos sin leer.'
-              : 'Sin resúmenes todavía en esta categoría.',
-          style: Theme.of(context).textTheme.bodyLarge,
-        ),
-      );
+      return CategoryEmptyState(state: state);
     }
 
     final entries = <Widget>[];
@@ -272,12 +293,7 @@ class _CategoryFeed extends StatelessWidget {
             ruleName: state.expandedRuleNames[thread.id] ?? '',
             onExpand: () => cubit.loadThreadMessages(thread.id),
             onMarkRead: () => cubit.markThreadRead(thread.id),
-            onSchedule: () => cubit.scheduleThread(
-              thread.id,
-              date: thread.eventDate ?? '',
-              time: thread.eventTime ?? '',
-              location: thread.eventLocation ?? '',
-            ),
+            onSchedule: () => _handleScheduleThread(context, cubit, thread),
             onQuickReply: (text, replyToId) => cubit.sendQuickReply(
               thread.id,
               text: text,
@@ -297,5 +313,71 @@ class _CategoryFeed extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _handleScheduleThread(
+    BuildContext context,
+    DashCubit cubit,
+    ThreadCardDto thread,
+  ) async {
+    final existingDate = (thread.eventDate ?? '').trim();
+    if (existingDate.isNotEmpty) {
+      await cubit.scheduleThread(
+        thread.id,
+        date: existingDate,
+        time: thread.eventTime ?? '',
+        location: thread.eventLocation ?? '',
+      );
+      return;
+    }
+
+    final dateCtrl = TextEditingController();
+    final timeCtrl = TextEditingController(text: thread.eventTime ?? '');
+    final locCtrl = TextEditingController(text: thread.eventLocation ?? '');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Agendar en Calendar'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: dateCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Fecha (YYYY-MM-DD)',
+              ),
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            TextField(
+              controller: timeCtrl,
+              decoration: const InputDecoration(labelText: 'Hora (HH:MM)'),
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            TextField(
+              controller: locCtrl,
+              decoration: const InputDecoration(labelText: 'Lugar'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Agendar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && dateCtrl.text.trim().isNotEmpty) {
+      await cubit.scheduleThread(
+        thread.id,
+        date: dateCtrl.text.trim(),
+        time: timeCtrl.text.trim(),
+        location: locCtrl.text.trim(),
+      );
+    }
   }
 }

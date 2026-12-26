@@ -62,12 +62,12 @@ func (a *AnthropicAdapter) Analyze(ctx context.Context, req ports.LLMAnalyzeRequ
 	return out, raw, err
 }
 
-func (a *AnthropicAdapter) Discover(ctx context.Context, groupName, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
+func (a *AnthropicAdapter) Discover(ctx context.Context, groupName, categoryAutonomy, sampleMessages string) (*domain.DiscoveryProposal, string, error) {
 	schema, err := ReflectSchema[domain.DiscoveryProposal]()
 	if err != nil {
 		return nil, "", err
 	}
-	sys, usr := BuildDiscoveryPrompt(groupName, sampleMessages)
+	sys, usr := BuildDiscoveryPrompt(groupName, categoryAutonomy, sampleMessages)
 	raw, err := a.complete(ctx, sys, usr, schema)
 	if err != nil {
 		return nil, raw, err

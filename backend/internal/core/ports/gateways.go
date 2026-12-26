@@ -46,7 +46,7 @@ type LLMGateway interface {
 	Provider() string
 	Model() string
 	Analyze(ctx context.Context, req LLMAnalyzeRequest) (*domain.LLMAnalysis, string, error)
-	Discover(ctx context.Context, groupName, sampleMessages string) (*domain.DiscoveryProposal, string, error)
+	Discover(ctx context.Context, groupName, categoryAutonomy, sampleMessages string) (*domain.DiscoveryProposal, string, error)
 	Ping(ctx context.Context) (time.Duration, error)
 }
 
@@ -91,6 +91,7 @@ type EventPublisher interface {
 type JobQueue interface {
 	EnqueueBatch(ctx context.Context, batchID string, delay time.Duration) (string, error)
 	EnqueueApprovalExecution(ctx context.Context, approvalID string, delay time.Duration) (string, error)
+	EnqueueDiscovery(ctx context.Context, chatID string) (string, error)
 	DeleteApprovalJob(ctx context.Context, jobID string) error
 	Extend(ctx context.Context, jobID string, duration time.Duration) error
 }
@@ -104,4 +105,10 @@ type SecretBox interface {
 // TranscriberGateway is reserved for future whisper.cpp integration (post-v1).
 type TranscriberGateway interface {
 	Transcribe(ctx context.Context, audioBytes []byte, mimeType string) (string, error)
+}
+
+// ChatMetadataResolver resolves human sender names, chat avatars, and cheap inline thumbnails.
+type ChatMetadataResolver interface {
+	ResolveGroupSenders(ctx context.Context, sessionName, chatID string) (senderNames map[string]string, chatAvatarURL string)
+	GetMessageThumbnails(ctx context.Context, sessionName, chatID string, limit int) map[string]string
 }

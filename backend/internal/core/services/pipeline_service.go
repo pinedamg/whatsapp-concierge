@@ -170,14 +170,18 @@ func (p *PipelineService) processThreadGroup(
 		if matchedRule.ConfidenceThreshold > 0 {
 			threshold = matchedRule.ConfidenceThreshold
 		}
-		if matchedRule.Action != "" && chat.AutonomyOverride == nil {
+		if matchedRule.Action != "" && autonomyRank(matchedRule.Action) < autonomyRank(effectiveMode) {
 			effectiveMode = matchedRule.Action
 		}
 	}
 
 	analysis, rawLLM, fallSafeReason := p.invokeLLM(ctx, category.Name, chat.Name, ruleName, extraInstr, messagesText, recentContext, fewShot)
 	if fallSafeReason == "" {
-		fallSafeReason = evaluateFallSafe(batch, matchedRule, analysis, threshold)
+		if p.hasRuleDiscrepancy(ctx, group, rules) {
+			fallSafeReason = domain.FallSafeRuleDiscrepancy
+		} else {
+			fallSafeReason = evaluateFallSafe(batch, matchedRule, analysis, threshold)
+		}
 	}
 
 	thread := &domain.Thread{
@@ -216,8 +220,10 @@ func (p *PipelineService) processThreadGroup(
 		return nil
 	}
 
+	partialCalendarEventID := ""
 	if effectiveMode == domain.AutonomyAutonomous && fallSafeReason == "" {
-		badge, calEventID, execErr := p.executeActions(ctx, chat, thread, analysis)
+		replyToWAHAID := keyMessageWAHAID(group, keyMsgID)
+		badge, calEventID, execErr := p.executeActions(ctx, chat, thread, analysis, replyToWAHAID)
 		if execErr == nil {
 			thread.Status = domain.ThreadStatusExecuted
 			thread.ExecutionBadge = optionalPtr(badge)
@@ -230,7 +236,14 @@ func (p *PipelineService) processThreadGroup(
 			p.recordAudit(ctx, traceID, chat.ID, batch.ID, ruleIDPtr, domain.AuditStatusExecuted, map[string]any{"thread_id": thread.ID}, &wStr, &conf, llmOutPtr, "autonomous_"+badge)
 			return nil
 		}
-		fallSafeReason = domain.FallSafeCalendarUnavailable
+		if calEventID != "" {
+			// Calendar event was already created; preserve ID and disable Calendar on retry to prevent duplicates.
+			partialCalendarEventID = calEventID
+			thread.CalendarEventID = &partialCalendarEventID
+			fallSafeReason = domain.FallSafeLLMError
+		} else {
+			fallSafeReason = domain.FallSafeCalendarUnavailable
+		}
 	}
 
 	if fallSafeReason == "" {
@@ -242,6 +255,7 @@ func (p *PipelineService) processThreadGroup(
 	}
 	p.linkThreadMessages(ctx, thread.ID, group, scores, keyMsgID)
 
+	calendarEnabled := analysis.IsEvent && analysis.Date != "" && partialCalendarEventID == ""
 	approval := &domain.ApprovalRequest{
 		ID:             p.d.NewID(),
 		ThreadID:       thread.ID,
@@ -254,7 +268,7 @@ func (p *PipelineService) processThreadGroup(
 			Time:            analysis.Time,
 			Location:        analysis.Location,
 			ReplyText:       analysis.SuggestedReply,
-			CalendarEnabled: analysis.IsEvent && analysis.Date != "",
+			CalendarEnabled: calendarEnabled,
 		},
 		Confidence: analysis.Confidence,
 		CreatedAt:  p.now(),

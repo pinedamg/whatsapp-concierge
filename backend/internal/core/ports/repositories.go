@@ -66,6 +66,7 @@ type ApprovalRepository interface {
 	GetByID(ctx context.Context, id string) (*domain.ApprovalRequest, error)
 	ListPending(ctx context.Context) ([]domain.ApprovalRequest, error)
 	CountPending(ctx context.Context) (int, error)
+	CountConsecutiveUneditedByRule(ctx context.Context, ruleID string) (int, error)
 	Update(ctx context.Context, a *domain.ApprovalRequest) error
 }
 

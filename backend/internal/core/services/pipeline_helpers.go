@@ -10,7 +10,7 @@ import (
 	"whatsapp-concierge/backend/internal/core/ports"
 )
 
-func (p *PipelineService) executeActions(ctx context.Context, chat *domain.Chat, thread *domain.Thread, a *domain.LLMAnalysis) (badge, calID string, err error) {
+func (p *PipelineService) executeActions(ctx context.Context, chat *domain.Chat, thread *domain.Thread, a *domain.LLMAnalysis, replyToWAHAID string) (badge, calID string, err error) {
 	scheduled := false
 	replied := false
 	if a.IsEvent && a.Date != "" && p.d.Calendar != nil && p.d.Calendar.IsConfigured() {
@@ -28,7 +28,7 @@ func (p *PipelineService) executeActions(ctx context.Context, chat *domain.Chat,
 		scheduled = true
 	}
 	if strings.TrimSpace(a.SuggestedReply) != "" && p.d.WAHA != nil {
-		if sendErr := p.d.WAHA.SendText(ctx, p.d.SessionName, chat.WAHAChatID, a.SuggestedReply, ""); sendErr != nil {
+		if sendErr := p.d.WAHA.SendText(ctx, p.d.SessionName, chat.WAHAChatID, a.SuggestedReply, replyToWAHAID); sendErr != nil {
 			return "", calID, sendErr
 		}
 		replied = true
@@ -147,6 +147,54 @@ func evaluateFallSafe(batch *domain.MessageBatch, matchedRule *domain.Rule, a *d
 	default:
 		return ""
 	}
+}
+
+func autonomyRank(mode string) int {
+	switch mode {
+	case domain.AutonomySummaryOnly:
+		return 0
+	case domain.AutonomyApproval:
+		return 1
+	case domain.AutonomyAutonomous:
+		return 2
+	default:
+		return 1
+	}
+}
+
+func (p *PipelineService) hasRuleDiscrepancy(ctx context.Context, group []domain.Message, rules []domain.Rule) bool {
+	if len(rules) < 2 {
+		return false
+	}
+	actions := make(map[string]struct{})
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		for _, m := range group {
+			sc := p.d.Scorer.Score(ctx, m, []domain.Rule{r}, false)
+			if sc.Total >= domain.MinScoreForLLM {
+				actions[r.Action] = struct{}{}
+				break
+			}
+		}
+		if len(actions) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func keyMessageWAHAID(group []domain.Message, keyMsgID string) string {
+	for _, m := range group {
+		if m.ID == keyMsgID && m.WAHAMessageID != "" {
+			return m.WAHAMessageID
+		}
+	}
+	if len(group) > 0 {
+		return group[0].WAHAMessageID
+	}
+	return ""
 }
 
 func findRule(rules []domain.Rule, id string) *domain.Rule {

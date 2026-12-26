@@ -83,18 +83,29 @@ func TestDiscoveryServiceRunAndApply(t *testing.T) {
 
 	var in services.DiscoveryApplyInput
 	in.CustomNoise = []string{"gracias", "buen día"}
-	in.Topics = append(in.Topics, struct {
-		Name              string   `json:"name"`
-		Action            string   `json:"action"`
-		Keywords          []string `json:"keywords"`
-		ExtraInstructions string   `json:"extra_instructions"`
-	}{Name: "Cumpleaños", Action: domain.AutonomyApproval, Keywords: []string{"cumple"}})
+	in.Topics = append(in.Topics, services.DiscoveryTopicInput{
+		Name: "Cumpleaños", Action: domain.AutonomyApproval, Keywords: []string{"cumple"},
+	})
 
 	if err := svc.Apply(ctx, "c1", in); err != nil {
 		t.Fatalf("Apply error: %v", err)
 	}
 	if len(rules.items) != 1 || len(chats.byID["c1"].CustomNoise) != 2 {
 		t.Fatalf("expected 1 rule and 2 custom noise items, rules=%d noise=%v", len(rules.items), chats.byID["c1"].CustomNoise)
+	}
+	if chats.byID["c1"].DiscoveryStatus != domain.DiscoveryStatusIdle {
+		t.Fatalf("expected status reset to idle after apply, got %q", chats.byID["c1"].DiscoveryStatus)
+	}
+	// Idempotency: re-applying same topic should not create duplicate rules.
+	in.CustomNoise = nil
+	if err := svc.Apply(ctx, "c1", in); err != nil {
+		t.Fatalf("second Apply error: %v", err)
+	}
+	if len(rules.items) != 1 {
+		t.Fatalf("expected idempotent rules count 1, got %d", len(rules.items))
+	}
+	if len(chats.byID["c1"].CustomNoise) != 0 {
+		t.Fatalf("expected empty custom noise to be saved, got %v", chats.byID["c1"].CustomNoise)
 	}
 }
 

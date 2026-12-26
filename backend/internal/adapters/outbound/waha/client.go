@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/rand/v2"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"whatsapp-concierge/backend/internal/core/domain"
@@ -29,6 +29,9 @@ type Client struct {
 	apiKey     string
 	httpClient *http.Client
 	sleepFn    func(ctx context.Context, d time.Duration) error
+	nowFn      func() time.Time
+	rateMu     sync.Mutex
+	sentByChat map[string][]time.Time
 }
 
 var _ ports.WhatsAppGateway = (*Client)(nil)
@@ -39,6 +42,8 @@ func NewClient(baseURL, apiKey string) *Client {
 		apiKey:     apiKey,
 		httpClient: &http.Client{Timeout: 20 * time.Second},
 		sleepFn:    sleepContext,
+		nowFn:      func() time.Time { return time.Now().UTC() },
+		sentByChat: make(map[string][]time.Time),
 	}
 }
 
@@ -218,19 +223,25 @@ func (c *Client) SendSeen(ctx context.Context, sessionName, chatID string) error
 	return nil
 }
 
-// SendText sends sendSeen, waits a randomized human anti-ban delay, and sends the message.
+// SendText enforces per-chat anti-ban rate caps and executes the WAHA human sequence:
+// sendSeen -> reading pause -> startTyping -> dynamic typing delay -> stopTyping -> sendText.
 func (c *Client) SendText(ctx context.Context, sessionName, chatID, text, replyToMessageID string) error {
+	if err := c.checkRateLimit(chatID); err != nil {
+		return err
+	}
 	session := resolveSession(sessionName)
 	_ = c.SendSeen(ctx, session, chatID)
 
-	delayRange := int64(domain.WAHAMaxReplyDelay - domain.WAHAMinReplyDelay)
-	delay := domain.WAHAMinReplyDelay
-	if delayRange > 0 {
-		delay += time.Duration(rand.Int64N(delayRange))
-	}
-	if err := c.sleepFn(ctx, delay); err != nil {
+	if err := c.sleepFn(ctx, randomDurationBetween(domain.WAHAReadMinDelay, domain.WAHAReadMaxDelay)); err != nil {
 		return err
 	}
+
+	_ = c.StartTyping(ctx, session, chatID)
+	if err := c.sleepFn(ctx, typingDurationForText(text)); err != nil {
+		_ = c.StopTyping(ctx, session, chatID)
+		return err
+	}
+	_ = c.StopTyping(ctx, session, chatID)
 
 	body := map[string]any{
 		"session": session,
@@ -253,6 +264,7 @@ func (c *Client) SendText(ctx context.Context, sessionName, chatID, text, replyT
 		data, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("waha sendText HTTP %d: %s", resp.StatusCode, string(data))
 	}
+	c.recordSend(chatID)
 	return nil
 }
 

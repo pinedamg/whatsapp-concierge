@@ -2,9 +2,12 @@ import '../constants/api_endpoints.dart';
 import '../models/models.dart';
 import '../network/api_client.dart';
 
-class ConfigRepository {
+part 'config_repository_chats.dart';
+
+class ConfigRepository with _ConfigRepositoryBatchChats {
   ConfigRepository({required ApiClient apiClient}) : _api = apiClient;
 
+  @override
   final ApiClient _api;
 
   Future<SystemHealth> getHealth() async {
@@ -35,6 +38,18 @@ class ConfigRepository {
     try {
       final res = await _api.dio.post<Map<String, dynamic>>(
         ApiEndpoints.categories,
+        data: category.toJson(),
+      );
+      return CategoryDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
+  Future<CategoryDto> updateCategory(String id, CategoryDto category) async {
+    try {
+      final res = await _api.dio.patch<Map<String, dynamic>>(
+        ApiEndpoints.categoryById(id),
         data: category.toJson(),
       );
       return CategoryDto.fromJson(res.data ?? const {});
@@ -85,6 +100,7 @@ class ConfigRepository {
     required String name,
     required int historyDays,
     String? autonomyOverride,
+    bool? autoDiscover,
   }) async {
     try {
       final res = await _api.dio.post<Map<String, dynamic>>(
@@ -95,6 +111,32 @@ class ConfigRepository {
           'name': name,
           'history_days': historyDays,
           'autonomy_override': autonomyOverride,
+          'auto_discover': ?autoDiscover,
+        },
+      );
+      return ChatDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
+  Future<ChatDto> updateChat(
+    String id, {
+    String? name,
+    String? categoryId,
+    int? historyDays,
+    String? autonomyOverride,
+    List<String>? customNoise,
+  }) async {
+    try {
+      final res = await _api.dio.patch<Map<String, dynamic>>(
+        ApiEndpoints.chatById(id),
+        data: {
+          'name': ?name,
+          'category_id': ?categoryId,
+          'history_days': ?historyDays,
+          'autonomy_override': ?autonomyOverride,
+          'custom_noise': ?customNoise,
         },
       );
       return ChatDto.fromJson(res.data ?? const {});
@@ -132,6 +174,62 @@ class ConfigRepository {
     }
   }
 
+  Future<DiscoveryPreviewResultDto> previewDiscovery(
+    String chatId, {
+    required List<DiscoveryTopicDto> topics,
+    required List<String> customNoise,
+  }) async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>(
+        ApiEndpoints.chatDiscoveryPreview(chatId),
+        data: {
+          'topics': topics
+              .where((t) => t.selected)
+              .map((t) => t.toApplyJson())
+              .toList(),
+          'custom_noise': customNoise,
+        },
+      );
+      return DiscoveryPreviewResultDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
+  Future<ChatHistoryInspectDto> getChatHistory(
+    String chatId, {
+    int limit = 100,
+  }) async {
+    try {
+      final res = await _api.dio.get<Map<String, dynamic>>(
+        ApiEndpoints.chatMessages(chatId),
+        queryParameters: {'limit': limit},
+      );
+      return ChatHistoryInspectDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
+  Future<SandboxSimulateResultDto> simulateChatSandbox(
+    String chatId, {
+    String messageText = '',
+    bool useLlm = false,
+  }) async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>(
+        ApiEndpoints.chatSandboxSimulate(chatId),
+        data: {
+          'message_text': messageText,
+          'use_llm': useLlm,
+        },
+      );
+      return SandboxSimulateResultDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
   Future<void> retryDiscovery(String chatId) async {
     try {
       await _api.dio.post<Map<String, dynamic>>(
@@ -161,6 +259,18 @@ class ConfigRepository {
       final res = await _api.dio.post<Map<String, dynamic>>(
         ApiEndpoints.rules,
         data: rule.toJson(),
+      );
+      return RuleDto.fromJson(res.data ?? const {});
+    } catch (e) {
+      throw _api.mapError(e);
+    }
+  }
+
+  Future<RuleDto> updateRule(String id, Map<String, dynamic> patch) async {
+    try {
+      final res = await _api.dio.patch<Map<String, dynamic>>(
+        ApiEndpoints.ruleById(id),
+        data: patch,
       );
       return RuleDto.fromJson(res.data ?? const {});
     } catch (e) {

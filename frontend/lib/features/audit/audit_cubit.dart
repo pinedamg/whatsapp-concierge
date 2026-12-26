@@ -12,6 +12,7 @@ class AuditState extends Equatable {
     this.includeNoise = false,
     this.statusFilter = '',
     this.chatIdFilter = '',
+    this.chats = const [],
     this.errorMessage,
   });
 
@@ -21,6 +22,7 @@ class AuditState extends Equatable {
   final bool includeNoise;
   final String statusFilter;
   final String chatIdFilter;
+  final List<ChatDto> chats;
   final String? errorMessage;
 
   AuditState copyWith({
@@ -30,6 +32,7 @@ class AuditState extends Equatable {
     bool? includeNoise,
     String? statusFilter,
     String? chatIdFilter,
+    List<ChatDto>? chats,
     String? errorMessage,
     bool clearError = false,
   }) =>
@@ -40,6 +43,7 @@ class AuditState extends Equatable {
         includeNoise: includeNoise ?? this.includeNoise,
         statusFilter: statusFilter ?? this.statusFilter,
         chatIdFilter: chatIdFilter ?? this.chatIdFilter,
+        chats: chats ?? this.chats,
         errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       );
 
@@ -51,6 +55,7 @@ class AuditState extends Equatable {
         includeNoise,
         statusFilter,
         chatIdFilter,
+        chats,
         errorMessage,
       ];
 }
@@ -72,11 +77,13 @@ class AuditCubit extends Cubit<AuditState> {
           status: state.statusFilter,
         ),
         _configRepo.getCorrections(),
+        _configRepo.getChats(),
       ]);
       emit(state.copyWith(
         isLoading: false,
         logs: results[0] as List<AuditLogDto>,
         corrections: results[1] as List<CorrectionMemoryDto>,
+        chats: results[2] as List<ChatDto>,
       ));
     } catch (e) {
       emit(state.copyWith(isLoading: false, errorMessage: _msg(e)));
@@ -90,6 +97,11 @@ class AuditCubit extends Cubit<AuditState> {
 
   Future<void> setStatusFilter(String status) async {
     emit(state.copyWith(statusFilter: status));
+    await loadAll();
+  }
+
+  Future<void> setChatFilter(String chatId) async {
+    emit(state.copyWith(chatIdFilter: chatId));
     await loadAll();
   }
 

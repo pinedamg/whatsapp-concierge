@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/models/models.dart';
 import 'history_validator.dart';
 import 'settings_cubit.dart';
 
@@ -51,11 +52,22 @@ Future<void> showAddChatDialog(
   final nameCtrl = TextEditingController();
   final daysCtrl =
       TextEditingController(text: AppConstants.historyDefaultDays.toString());
-  String selectedWahaChatId = '';
+  final selectedChats = <String, AvailableChatDto>{};
   var categoryId = state.categories.first.id;
   String? autonomyOverride;
   String? validationMessage;
   bool hasHistoryError = false;
+  bool autoDiscover = true;
+  bool userTouchedAutoDiscover = false;
+
+  void syncSelectionState() {
+    if (selectedChats.length == 1) {
+      nameCtrl.text = selectedChats.values.first.name;
+    }
+    if (!userTouchedAutoDiscover) {
+      autoDiscover = selectedChats.length <= 3;
+    }
+  }
 
   final confirmed = await showDialog<bool>(
     context: context,
@@ -68,12 +80,17 @@ Future<void> showAddChatDialog(
           return c.name.toLowerCase().contains(query) ||
               c.lastMessagePreview.toLowerCase().contains(query);
         }).toList();
+        final parsedDays = int.tryParse(daysCtrl.text) ?? -1;
+        final canAutoDiscover = !hasHistoryError && parsedDays > 0;
         final canSave = !hasHistoryError &&
-            selectedWahaChatId.isNotEmpty &&
-            nameCtrl.text.trim().isNotEmpty;
+            selectedChats.isNotEmpty &&
+            (selectedChats.length > 1 || nameCtrl.text.trim().isNotEmpty);
+        final primaryLabel = selectedChats.length > 1
+            ? 'Agregar (${selectedChats.length})'
+            : 'Guardar';
 
         return AlertDialog(
-          title: const Text('Agregar chat'),
+          title: const Text('Agregar chats'),
           content: SizedBox(
             width: 500,
             child: SingleChildScrollView(
@@ -106,6 +123,28 @@ Future<void> showAddChatDialog(
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
+                    if (selectedChats.isNotEmpty) ...[
+                      const SizedBox(height: AppConstants.spaceXs),
+                      Row(
+                        children: [
+                          Text(
+                            selectedChats.length == 1
+                                ? '1 seleccionado'
+                                : '${selectedChats.length} seleccionados',
+                            style: Theme.of(ctx).textTheme.labelMedium,
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              selectedChats.clear();
+                              nameCtrl.clear();
+                              syncSelectionState();
+                            }),
+                            child: const Text('Limpiar'),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: AppConstants.spaceSm),
                     Container(
                       constraints: const BoxConstraints(maxHeight: 260),
@@ -129,7 +168,7 @@ Future<void> showAddChatDialog(
                               itemBuilder: (_, i) {
                                 final chat = filtered[i];
                                 final selected =
-                                    selectedWahaChatId == chat.wahaChatId;
+                                    selectedChats.containsKey(chat.wahaChatId);
                                 final timeLabel =
                                     _formatChatTime(chat.lastMessageAt);
                                 return ListTile(
@@ -180,18 +219,22 @@ Future<void> showAddChatDialog(
                                               .textTheme
                                               .labelSmall,
                                         ),
-                                      if (selected) ...[
-                                        const SizedBox(width: 6),
-                                        const Icon(
-                                          Icons.check_circle,
-                                          size: 18,
-                                        ),
-                                      ],
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        selected
+                                            ? Icons.check_box_rounded
+                                            : Icons.check_box_outline_blank,
+                                        size: 20,
+                                      ),
                                     ],
                                   ),
                                   onTap: () => setState(() {
-                                    selectedWahaChatId = chat.wahaChatId;
-                                    nameCtrl.text = chat.name;
+                                    if (selected) {
+                                      selectedChats.remove(chat.wahaChatId);
+                                    } else {
+                                      selectedChats[chat.wahaChatId] = chat;
+                                    }
+                                    syncSelectionState();
                                   }),
                                 );
                               },
@@ -205,12 +248,20 @@ Future<void> showAddChatDialog(
                         'No hay chats nuevos disponibles. Tocá "Refrescar lista de chats".',
                       ),
                     ),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Nombre'),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: AppConstants.spaceMd),
+                  if (selectedChats.length == 1) ...[
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(labelText: 'Nombre'),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: AppConstants.spaceMd),
+                  ] else if (selectedChats.length > 1) ...[
+                    Text(
+                      'Cada chat usará su nombre de WhatsApp (podés editarlo después).',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: AppConstants.spaceMd),
+                  ],
                   DropdownButtonFormField<String>(
                     initialValue: categoryId,
                     decoration: const InputDecoration(labelText: 'Categoría'),
@@ -274,6 +325,26 @@ Future<void> showAddChatDialog(
                       style: Theme.of(ctx).textTheme.bodySmall,
                     ),
                   ],
+                  const SizedBox(height: AppConstants.spaceSm),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: canAutoDiscover && autoDiscover,
+                    title: const Text('Analizar historial automáticamente'),
+                    subtitle: Text(
+                      !canAutoDiscover
+                          ? 'Requiere días de historial > 0'
+                          : selectedChats.length > 3
+                              ? 'Desactivado por defecto para más de 3 chats (podés analizarlo luego por chat).'
+                              : 'Genera propuesta inicial de reglas y ruido.',
+                    ),
+                    onChanged: canAutoDiscover
+                        ? (v) => setState(() {
+                              userTouchedAutoDiscover = true;
+                              autoDiscover = v ?? false;
+                            })
+                        : null,
+                  ),
                 ],
               ),
             ),
@@ -285,7 +356,7 @@ Future<void> showAddChatDialog(
             ),
             FilledButton(
               onPressed: canSave ? () => Navigator.pop(ctx, true) : null,
-              child: const Text('Guardar'),
+              child: Text(primaryLabel),
             ),
           ],
         );
@@ -293,16 +364,33 @@ Future<void> showAddChatDialog(
     ),
   );
 
-  if (confirmed == true &&
-      selectedWahaChatId.isNotEmpty &&
-      nameCtrl.text.trim().isNotEmpty) {
-    final days = int.tryParse(daysCtrl.text) ?? AppConstants.historyDefaultDays;
+  if (confirmed != true || selectedChats.isEmpty) return;
+
+  final days = int.tryParse(daysCtrl.text) ?? AppConstants.historyDefaultDays;
+  final effectiveAutoDiscover = days > 0 && autoDiscover;
+
+  if (selectedChats.length == 1) {
+    final only = selectedChats.values.first;
+    final name = nameCtrl.text.trim();
+    if (name.isEmpty) return;
     await cubit.addChat(
-      wahaChatId: selectedWahaChatId,
+      wahaChatId: only.wahaChatId,
       categoryId: categoryId,
-      name: nameCtrl.text.trim(),
+      name: name,
       historyDays: days,
       autonomyOverride: autonomyOverride,
+      autoDiscover: effectiveAutoDiscover,
+    );
+  } else {
+    await cubit.addChatsBatch(
+      categoryId: categoryId,
+      chats: [
+        for (final c in selectedChats.values)
+          (wahaChatId: c.wahaChatId, name: c.name),
+      ],
+      historyDays: days,
+      autonomyOverride: autonomyOverride,
+      autoDiscover: effectiveAutoDiscover,
     );
   }
 }

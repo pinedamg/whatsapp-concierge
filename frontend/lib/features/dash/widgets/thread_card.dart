@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/models/models.dart';
 import '../dash_labels.dart';
+import '../local_actions_helper.dart';
 import 'thread_messages_view.dart';
 
 class ThreadCard extends StatefulWidget {
@@ -101,6 +103,26 @@ class _ThreadCardState extends State<ThreadCard> {
             ),
             const SizedBox(height: AppConstants.spaceXs),
             Text(thread.summary, style: textTheme.bodyMedium),
+            Builder(
+              builder: (context) {
+                final paymentHandle =
+                    LocalActionsHelper.extractPaymentHandle(thread.summary);
+                if (paymentHandle == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(top: AppConstants.spaceSm),
+                  child: ActionChip(
+                    avatar: const Icon(Icons.copy_rounded, size: 16),
+                    label: Text('Copiar alias: $paymentHandle'),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: paymentHandle));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Copiado: $paymentHandle')),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: AppConstants.spaceMd),
             Wrap(
               spacing: AppConstants.spaceSm,

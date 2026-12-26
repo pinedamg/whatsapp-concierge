@@ -148,7 +148,7 @@ func (s *ApprovalService) ExecuteApproved(ctx context.Context, id string) (*doma
 	if a.Status == domain.ApprovalStatusExecuted {
 		return a, nil
 	}
-	if a.Status != domain.ApprovalStatusUndoPending && a.Status != domain.ApprovalStatusPending && a.Status != domain.ApprovalStatusApproved {
+	if a.Status != domain.ApprovalStatusUndoPending && a.Status != domain.ApprovalStatusPending {
 		return nil, domain.ErrConflict
 	}
 
@@ -190,7 +190,17 @@ func (s *ApprovalService) ExecuteApproved(ctx context.Context, id string) (*doma
 	}
 
 	if strings.TrimSpace(a.ProposedPayload.ReplyText) != "" && s.waha != nil {
-		if err := s.waha.SendText(ctx, s.sessionName, chat.WAHAChatID, a.ProposedPayload.ReplyText, ""); err != nil {
+		replyToWAHAID := ""
+		if msgs, meta, err := s.threads.ListMessages(ctx, thread.ID); err == nil && len(msgs) > 0 {
+			replyToWAHAID = msgs[0].WAHAMessageID
+			for _, m := range msgs {
+				if meta[m.ID].IsKeyMessage && m.WAHAMessageID != "" {
+					replyToWAHAID = m.WAHAMessageID
+					break
+				}
+			}
+		}
+		if err := s.waha.SendText(ctx, s.sessionName, chat.WAHAChatID, a.ProposedPayload.ReplyText, replyToWAHAID); err != nil {
 			a.Status = domain.ApprovalStatusFailed
 			_ = s.approvals.Update(ctx, a)
 			s.publishUpdated(ctx, a)

@@ -36,6 +36,13 @@ func (q *QueueAdapter) EnqueueApprovalExecution(ctx context.Context, approvalID 
 	return string(id), err
 }
 
+func (q *QueueAdapter) EnqueueDiscovery(ctx context.Context, chatID string) (string, error) {
+	id, err := q.db.DiscoveryQueue.SendAndGetID(ctx, goqite.Message{
+		Body: []byte(chatID),
+	})
+	return string(id), err
+}
+
 func (q *QueueAdapter) DeleteApprovalJob(ctx context.Context, jobID string) error {
 	return q.db.ApprovalQueue.Delete(ctx, goqite.ID(jobID))
 }

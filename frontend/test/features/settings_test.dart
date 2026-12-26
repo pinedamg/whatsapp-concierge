@@ -103,4 +103,114 @@ void main() {
       }
     });
   });
+
+  group('SettingsCubit.addChatsBatch', () {
+    ChatDto chat(String id, String wahaId) => ChatDto(
+          id: id,
+          wahaChatId: wahaId,
+          categoryId: 'cat-1',
+          name: 'Chat $id',
+          historyDays: 7,
+        );
+
+    blocTest<SettingsCubit, SettingsState>(
+      'creates 3 chats, reloads, and emits feedback',
+      build: () {
+        final repo = _MockConfigRepo();
+        when(() => repo.getCategories()).thenAnswer((_) async => const []);
+        when(() => repo.getChats()).thenAnswer((_) async => const []);
+        when(() => repo.getRules()).thenAnswer((_) async => const []);
+        when(
+          () => repo.createChatsBatch(
+            categoryId: 'cat-1',
+            chats: any(named: 'chats'),
+            historyDays: 7,
+            autonomyOverride: null,
+            autoDiscover: true,
+          ),
+        ).thenAnswer(
+          (_) async => BatchCreateChatsResult(
+            created: [
+              chat('1', '1@g.us'),
+              chat('2', '2@g.us'),
+              chat('3', '3@g.us'),
+            ],
+            skipped: const [],
+            discoveryEnqueued: 3,
+          ),
+        );
+        return SettingsCubit(configRepository: repo);
+      },
+      act: (cubit) => cubit.addChatsBatch(
+        categoryId: 'cat-1',
+        chats: const [
+          (wahaChatId: '1@g.us', name: 'Chat 1'),
+          (wahaChatId: '2@g.us', name: 'Chat 2'),
+          (wahaChatId: '3@g.us', name: 'Chat 3'),
+        ],
+        historyDays: 7,
+        autoDiscover: true,
+      ),
+      verify: (cubit) {
+        expect(cubit.state.feedbackMessage, '3 chats agregados');
+        expect(cubit.state.errorMessage, isNull);
+      },
+    );
+
+    blocTest<SettingsCubit, SettingsState>(
+      'includes skipped count in feedback',
+      build: () {
+        final repo = _MockConfigRepo();
+        when(() => repo.getCategories()).thenAnswer((_) async => const []);
+        when(() => repo.getChats()).thenAnswer((_) async => const []);
+        when(() => repo.getRules()).thenAnswer((_) async => const []);
+        when(
+          () => repo.createChatsBatch(
+            categoryId: 'cat-1',
+            chats: any(named: 'chats'),
+            historyDays: 7,
+            autonomyOverride: null,
+            autoDiscover: false,
+          ),
+        ).thenAnswer(
+          (_) async => BatchCreateChatsResult(
+            created: [chat('1', '1@g.us'), chat('2', '2@g.us')],
+            skipped: const ['3@g.us'],
+            discoveryEnqueued: 0,
+          ),
+        );
+        return SettingsCubit(configRepository: repo);
+      },
+      act: (cubit) => cubit.addChatsBatch(
+        categoryId: 'cat-1',
+        chats: const [
+          (wahaChatId: '1@g.us', name: 'Chat 1'),
+          (wahaChatId: '2@g.us', name: 'Chat 2'),
+          (wahaChatId: '3@g.us', name: 'Chat 3'),
+        ],
+        historyDays: 7,
+        autoDiscover: false,
+      ),
+      verify: (cubit) {
+        expect(
+          cubit.state.feedbackMessage,
+          '2 chats agregados (1 omitidos por estar ya agregados)',
+        );
+      },
+    );
+
+    blocTest<SettingsCubit, SettingsState>(
+      'rejects invalid historyDays without calling repo',
+      build: () => SettingsCubit(configRepository: _MockConfigRepo()),
+      act: (cubit) => cubit.addChatsBatch(
+        categoryId: 'cat-1',
+        chats: const [(wahaChatId: '1@g.us', name: 'Chat 1')],
+        historyDays: 31,
+        autoDiscover: false,
+      ),
+      verify: (cubit) {
+        expect(cubit.state.errorMessage, isNotNull);
+      },
+    );
+  });
 }

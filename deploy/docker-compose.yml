@@ -35,18 +35,20 @@ services:
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
       GOOGLE_OAUTH_REDIRECT_URL: ${GOOGLE_OAUTH_REDIRECT_URL}
-      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON}
+      FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-${FCM_CREDENTIALS_FILE}}
       FCM_PROJECT_ID: ${FCM_PROJECT_ID}
       LLM_PROVIDER: ${LLM_PROVIDER}
       LLM_MODEL: ${LLM_MODEL}
       LLM_API_KEY: ${LLM_API_KEY}
       LLM_BASE_URL: ${LLM_BASE_URL}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${APP_TIMEZONE:-America/Argentina/Buenos_Aires}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Argentina/Buenos_Aires}
     volumes:
       - sqlite_data:/data/db
       - ml_models:/data/models
-      # Uncomment if using Firebase Cloud Messaging (place firebase-service-account.json in ./secrets/)
-      # - ../secrets:/app/secrets:ro
+      - ../secrets:/app/secrets:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
       interval: 30s
@@ -86,12 +88,14 @@ services:
       - "${WAHA_PORT:-3001}:3000"
     environment:
       WHATSAPP_DEFAULT_ENGINE: GOWS
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
       WHATSAPP_API_KEY: ${WAHA_API_KEY_HASH:-${WAHA_API_KEY}}
       WHATSAPP_HOOK_URL: http://whatsapp-concierge:8080/webhooks/waha
       WHATSAPP_HOOK_EVENTS: message,session.status
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY}
       WHATSAPP_EVENTS_DOWNLOAD_MEDIA: "true"
       WHATSAPP_EVENTS_DOWNLOAD_MEDIA_MIMETYPES: image/jpeg,image/png,image/webp
+      WAHA_PRESENCE_AUTO_ONLINE_DURATION_SECONDS: "90"
       WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
       WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-}
       WHATSAPP_SWAGGER_USERNAME: ${WHATSAPP_SWAGGER_USERNAME:-admin}

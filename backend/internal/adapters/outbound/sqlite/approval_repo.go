@@ -73,6 +73,19 @@ func (r *ApprovalRepo) CountPending(ctx context.Context) (int, error) {
 	return count, err
 }
 
+func (r *ApprovalRepo) CountConsecutiveUneditedByRule(ctx context.Context, ruleID string) (int, error) {
+	var count int
+	err := r.db.Reader.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM approval_requests
+		 WHERE rule_id = ? AND status = ? AND COALESCE(resolved_at, created_at) > COALESCE(
+		   (SELECT MAX(created_at) FROM correction_memory WHERE rule_id = ?),
+		   '1970-01-01T00:00:00Z'
+		 )`,
+		ruleID, domain.ApprovalStatusExecuted, ruleID,
+	).Scan(&count)
+	return count, err
+}
+
 func (r *ApprovalRepo) Update(ctx context.Context, a *domain.ApprovalRequest) error {
 	payload, err := json.Marshal(a.ProposedPayload)
 	if err != nil {

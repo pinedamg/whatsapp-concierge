@@ -35,12 +35,18 @@ abstract final class ApiEndpoints {
 
   // Chats & discovery
   static const String chats = '$apiPrefix/chats';
+  static const String chatsBatch = '$apiPrefix/chats/batch';
   static String chatById(String id) => '$apiPrefix/chats/$id';
   static const String chatsRefresh = '$apiPrefix/chats/refresh';
   static String chatDiscoveryApply(String id) =>
       '$apiPrefix/chats/$id/discovery/apply';
   static String chatDiscoveryRetry(String id) =>
       '$apiPrefix/chats/$id/discovery/retry';
+  static String chatDiscoveryPreview(String id) =>
+      '$apiPrefix/chats/$id/discovery/preview';
+  static String chatMessages(String id) => '$apiPrefix/chats/$id/messages';
+  static String chatSandboxSimulate(String id) =>
+      '$apiPrefix/chats/$id/sandbox/simulate';
 
   // Rules & dry run
   static const String rules = '$apiPrefix/rules';

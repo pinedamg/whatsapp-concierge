@@ -1,24 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/models/models.dart';
-import '../dash/dash_labels.dart';
 import 'settings_cubit.dart';
 
 export 'add_chat_dialog.dart';
+export 'discovery_dialog.dart';
 
 Future<void> showNewCategoryDialog(
   BuildContext context,
-  SettingsCubit cubit,
-) async {
-  final nameCtrl = TextEditingController();
-  final extraCtrl = TextEditingController();
-  var autonomy = 'approval';
+  SettingsCubit cubit, {
+  CategoryDto? existing,
+}) async {
+  final nameCtrl = TextEditingController(text: existing?.name ?? '');
+  final extraCtrl =
+      TextEditingController(text: existing?.extraInstructions ?? '');
+  var autonomy = existing?.autonomyMode ?? 'approval';
 
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Nueva categoría'),
+        title: Text(existing == null ? 'Nueva categoría' : 'Editar categoría'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -59,7 +61,7 @@ Future<void> showNewCategoryDialog(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Crear'),
+            child: Text(existing == null ? 'Crear' : 'Guardar'),
           ),
         ],
       ),
@@ -67,45 +69,45 @@ Future<void> showNewCategoryDialog(
   );
 
   if (confirmed == true && nameCtrl.text.trim().isNotEmpty) {
-    await cubit.createCategory(
-      name: nameCtrl.text,
-      autonomyMode: autonomy,
-      extraInstructions: extraCtrl.text,
-    );
+    if (existing == null) {
+      await cubit.createCategory(
+        name: nameCtrl.text,
+        autonomyMode: autonomy,
+        extraInstructions: extraCtrl.text,
+      );
+    } else {
+      await cubit.updateCategory(
+        id: existing.id,
+        name: nameCtrl.text,
+        autonomyMode: autonomy,
+        extraInstructions: extraCtrl.text,
+      );
+    }
   }
 }
 
-Future<void> showNewRuleDialog(
+Future<void> showEditChatDialog(
   BuildContext context,
   SettingsCubit cubit,
   SettingsState state,
+  ChatDto chat,
 ) async {
-  if (state.categories.isEmpty) return;
-
-  final nameCtrl = TextEditingController();
-  final keywordsCtrl = TextEditingController();
-  final extraCtrl = TextEditingController();
-  var categoryId = state.categories.first.id;
-  var action = 'approval';
+  final nameCtrl = TextEditingController(text: chat.name);
+  final daysCtrl = TextEditingController(text: chat.historyDays.toString());
+  var categoryId = chat.categoryId;
+  String? autonomyOverride = chat.autonomyOverride;
 
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Nueva regla'),
+        title: const Text('Editar chat'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
               decoration: const InputDecoration(labelText: 'Nombre'),
-            ),
-            const SizedBox(height: AppConstants.spaceMd),
-            TextField(
-              controller: keywordsCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Palabras clave (separadas por coma)',
-              ),
             ),
             const SizedBox(height: AppConstants.spaceMd),
             DropdownButtonFormField<String>(
@@ -121,9 +123,12 @@ Future<void> showNewRuleDialog(
             ),
             const SizedBox(height: AppConstants.spaceMd),
             DropdownButtonFormField<String>(
-              initialValue: action,
-              decoration: const InputDecoration(labelText: 'Acción'),
+              initialValue: autonomyOverride ?? '',
+              decoration: const InputDecoration(
+                labelText: 'Autonomía (opcional)',
+              ),
               items: const [
+                DropdownMenuItem(value: '', child: Text('Usar categoría')),
                 DropdownMenuItem(value: 'approval', child: Text('Aprobación')),
                 DropdownMenuItem(value: 'autonomous', child: Text('Autónomo')),
                 DropdownMenuItem(
@@ -131,16 +136,16 @@ Future<void> showNewRuleDialog(
                   child: Text('Solo resumen'),
                 ),
               ],
-              onChanged: (v) {
-                if (v != null) setState(() => action = v);
-              },
+              onChanged: (v) => setState(
+                () => autonomyOverride = (v == null || v.isEmpty) ? null : v,
+              ),
             ),
             const SizedBox(height: AppConstants.spaceMd),
             TextField(
-              controller: extraCtrl,
-              maxLines: 2,
+              controller: daysCtrl,
+              keyboardType: TextInputType.number,
               decoration: const InputDecoration(
-                labelText: 'Instrucciones adicionales (opcional)',
+                labelText: 'Días de historial (0–30)',
               ),
             ),
           ],
@@ -152,7 +157,168 @@ Future<void> showNewRuleDialog(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Crear'),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  if (confirmed == true && nameCtrl.text.trim().isNotEmpty) {
+    await cubit.updateChat(
+      id: chat.id,
+      name: nameCtrl.text,
+      categoryId: categoryId,
+      historyDays: int.tryParse(daysCtrl.text) ?? chat.historyDays,
+      autonomyOverride: autonomyOverride,
+    );
+  }
+}
+
+Future<void> showNewRuleDialog(
+  BuildContext context,
+  SettingsCubit cubit,
+  SettingsState state, {
+  RuleDto? existing,
+}) async {
+  if (state.categories.isEmpty) return;
+
+  final nameCtrl = TextEditingController(text: existing?.name ?? '');
+  final keywordsCtrl =
+      TextEditingController(text: existing?.keywords.join(', ') ?? '');
+  final regexCtrl =
+      TextEditingController(text: existing?.regexPatterns.join(', ') ?? '');
+  final extraCtrl =
+      TextEditingController(text: existing?.extraInstructions ?? '');
+  final thresholdCtrl = TextEditingController(
+    text: (existing?.confidenceThreshold ??
+            AppConstants.defaultConfidenceThreshold)
+        .toStringAsFixed(2),
+  );
+  var categoryId = existing?.categoryId ?? state.categories.first.id;
+  var action = existing?.action ?? 'approval';
+  var detectDatetime = existing?.detectDatetime ?? true;
+  final requiredFields = List<String>.from(existing?.requiredFields ?? const []);
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: Text(existing == null ? 'Nueva regla' : 'Editar regla'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Nombre'),
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              TextField(
+                controller: keywordsCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Palabras clave (separadas por coma)',
+                ),
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              TextField(
+                controller: regexCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Patrones regex (separados por coma)',
+                ),
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              DropdownButtonFormField<String>(
+                initialValue: categoryId,
+                decoration: const InputDecoration(labelText: 'Categoría'),
+                items: [
+                  for (final c in state.categories)
+                    DropdownMenuItem(value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => categoryId = v);
+                },
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              DropdownButtonFormField<String>(
+                initialValue: action,
+                decoration: const InputDecoration(labelText: 'Acción'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'summary_only',
+                    child: Text('Solo resumen'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'approval',
+                    child: Text('Aprobación'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'autonomous',
+                    child: Text('Autónomo'),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => action = v);
+                },
+              ),
+              const SizedBox(height: AppConstants.spaceSm),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Detectar fecha/hora en español'),
+                value: detectDatetime,
+                onChanged: (v) => setState(() => detectDatetime = v),
+              ),
+              Wrap(
+                spacing: AppConstants.spaceXs,
+                children: [
+                  for (final f in const [
+                    ('date', 'Fecha'),
+                    ('time', 'Hora'),
+                    ('location', 'Lugar'),
+                  ])
+                    FilterChip(
+                      label: Text('Req: ${f.$2}'),
+                      selected: requiredFields.contains(f.$1),
+                      onSelected: (sel) => setState(() {
+                        if (sel) {
+                          if (!requiredFields.contains(f.$1)) {
+                            requiredFields.add(f.$1);
+                          }
+                        } else {
+                          requiredFields.remove(f.$1);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              TextField(
+                controller: thresholdCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Umbral de confianza (0.00–1.00)',
+                ),
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+              TextField(
+                controller: extraCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Instrucciones adicionales (opcional)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(existing == null ? 'Crear' : 'Guardar'),
           ),
         ],
       ),
@@ -165,106 +331,30 @@ Future<void> showNewRuleDialog(
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
-    await cubit.createRule(
-      RuleDto(
-        id: '',
-        categoryId: categoryId,
-        name: nameCtrl.text.trim(),
-        keywords: kws,
-        action: action,
-        extraInstructions: extraCtrl.text.trim(),
-      ),
+    final regexes = regexCtrl.text
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final threshold = double.tryParse(thresholdCtrl.text) ??
+        AppConstants.defaultConfidenceThreshold;
+    final dto = RuleDto(
+      id: existing?.id ?? '',
+      categoryId: categoryId,
+      name: nameCtrl.text.trim(),
+      enabled: existing?.enabled ?? true,
+      keywords: kws,
+      regexPatterns: regexes,
+      detectDatetime: detectDatetime,
+      action: action,
+      requiredFields: requiredFields,
+      confidenceThreshold: threshold.clamp(0.0, 1.0),
+      extraInstructions: extraCtrl.text.trim(),
     );
-  }
-}
-
-Future<void> showDiscoveryDialog(
-  BuildContext context,
-  SettingsCubit cubit,
-  ChatDto chat,
-) async {
-  final proposal = chat.discoveryProposal;
-  if (proposal == null) return;
-  final topics = List<DiscoveryTopicDto>.from(proposal.topics);
-  final noise = List<String>.from(proposal.noiseExamples);
-
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) => AlertDialog(
-        title: Text('Propuesta: ${chat.name}'),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(proposal.groupSummary),
-                const SizedBox(height: AppConstants.spaceMd),
-                Text(
-                  'Tópicos detectados (se crearán como reglas)',
-                  style: Theme.of(ctx).textTheme.titleSmall,
-                ),
-                const SizedBox(height: AppConstants.spaceXs),
-                for (var i = 0; i < topics.length; i++)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: topics[i].selected,
-                    title: Text(topics[i].name),
-                    subtitle: Text(
-                      [
-                        '${SpanishLabels.autonomy(topics[i].suggestedAction)} · ${topics[i].keywords.join(', ')}',
-                        if (topics[i].extraInstructions.trim().isNotEmpty)
-                          topics[i].extraInstructions.trim(),
-                      ].join('\n'),
-                    ),
-                    onChanged: (v) => setState(() {
-                      topics[i] = topics[i].copyWith(selected: v ?? false);
-                    }),
-                  ),
-                if (noise.isNotEmpty) ...[
-                  const SizedBox(height: AppConstants.spaceMd),
-                  Text(
-                    'Frases de ruido a ignorar',
-                    style: Theme.of(ctx).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: AppConstants.spaceXs),
-                  Wrap(
-                    spacing: AppConstants.spaceXs,
-                    runSpacing: AppConstants.spaceXs,
-                    children: [
-                      for (final n in noise)
-                        InputChip(
-                          label: Text(n),
-                          onDeleted: () => setState(() => noise.remove(n)),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Guardar y empezar'),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  if (confirmed == true) {
-    await cubit.applyDiscovery(
-      chatId: chat.id,
-      topics: topics,
-      customNoise: noise,
-    );
+    if (existing == null) {
+      await cubit.createRule(dto);
+    } else {
+      await cubit.updateRule(existing.id, dto);
+    }
   }
 }

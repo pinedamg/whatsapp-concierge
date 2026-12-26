@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	httpapi "whatsapp-concierge/backend/internal/adapters/inbound/http"
 	"whatsapp-concierge/backend/internal/adapters/outbound/calendar"
@@ -73,6 +74,9 @@ func main() {
 	wahaClient := waha.NewClient(cfg.WAHABaseURL, cfg.WAHAAPIKey)
 	ocrGW := ocr.NewTesseractOCR(cfg.OCRBinary)
 	calGW := calendar.NewGoogleCalendarAdapter(cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleRedirectURL, settingsRepo, box)
+	if err := calGW.SetTimezone(cfg.Timezone); err != nil {
+		log.Warn("invalid APP_TIMEZONE, falling back to UTC", "tz", cfg.Timezone, "err", err)
+	}
 	pushGW, err := fcm.NewSender(ctx, cfg.FCMCredentialsFile, cfg.FCMProjectID, fcmRepo)
 	if err != nil {
 		log.Warn("fcm initialization failed, running disabled", "err", err)
@@ -157,7 +161,11 @@ func main() {
 	approvalSvc := services.NewApprovalService(approvalRepo, threadRepo, chatRepo, correctionRepo, queue, wahaClient, calGW, sse, cfg.WAHASession, trace.NewID)
 	discoverySvc := services.NewDiscoveryService(chatRepo, msgRepo, ruleRepo, getLLM, sse, trace.NewID)
 	discoverySvc.SetHistorySource(wahaClient, cfg.WAHASession)
+	discoverySvc.SetCategoryRepo(catRepo)
+	discoverySvc.SetPreviewEngines(filter, scorer)
 	dryRunSvc := services.NewDryRunService(ruleRepo, chatRepo, msgRepo, filter, scorer)
+	sandboxSvc := services.NewSandboxService(chatRepo, catRepo, ruleRepo, msgRepo, filter, scorer, getLLM)
+	sandboxSvc.SetMetadataResolver(wahaClient, cfg.WAHASession)
 	healthSvc := services.NewHealthService(wahaClient, getLLM, calGW, pushGW, cfg.WAHASession)
 
 	// Background goqite runners
@@ -166,6 +174,10 @@ func main() {
 	})
 	go runQueueLoop(ctx, log, db, "approvals", func(jCtx context.Context, _, body string) error {
 		_, err := approvalSvc.ExecuteApproved(jCtx, body)
+		return err
+	})
+	go runQueueLoop(ctx, log, db, "discovery", func(jCtx context.Context, _, body string) error {
+		_, err := discoverySvc.RunDiscovery(jCtx, body)
 		return err
 	})
 
@@ -178,11 +190,13 @@ func main() {
 		Chats:              chatRepo,
 		Rules:              ruleRepo,
 		Threads:            threadRepo,
+		Messages:           msgRepo,
 		Approvals:          approvalRepo,
 		Audits:             auditRepo,
 		Corrections:        correctionRepo,
 		Settings:           settingsRepo,
 		FCMTokens:          fcmRepo,
+		Queue:              queue,
 		Box:                box,
 		WAHA:               wahaClient,
 		Calendar:           calGW,
@@ -194,6 +208,7 @@ func main() {
 		ApprovalSvc:        approvalSvc,
 		DiscoverySvc:       discoverySvc,
 		DryRunSvc:          dryRunSvc,
+		SandboxSvc:         sandboxSvc,
 		GetLLM:             getLLM,
 		GetLLMSettings:     getLLMSettings,
 		SaveLLMSettings:    saveLLMSettings,
@@ -225,8 +240,11 @@ func main() {
 
 func runQueueLoop(ctx context.Context, log *slog.Logger, db *sqlite.DB, kind string, fn func(context.Context, string, string) error) {
 	q := db.BatchQueue
-	if kind == "approvals" {
+	switch kind {
+	case "approvals":
 		q = db.ApprovalQueue
+	case "discovery":
+		q = db.DiscoveryQueue
 	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -242,7 +260,7 @@ func runQueueLoop(ctx context.Context, log *slog.Logger, db *sqlite.DB, kind str
 			runErr := fn(ctx, string(msg.ID), string(msg.Body))
 			if runErr != nil {
 				log.Error("queue job failed", "queue", kind, "err", runErr)
-				if !errors.Is(runErr, domain.ErrNotFound) && !errors.Is(runErr, domain.ErrConflict) {
+				if kind != "discovery" && !errors.Is(runErr, domain.ErrNotFound) && !errors.Is(runErr, domain.ErrConflict) {
 					continue
 				}
 			}

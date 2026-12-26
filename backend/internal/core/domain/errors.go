@@ -20,4 +20,5 @@ var (
 	ErrUndoWindowExpired   = errors.New("undo window expired")
 	ErrUnsupportedMedia    = errors.New("unsupported media mime type")
 	ErrInvalidState        = errors.New("invalid oauth state")
+	ErrRateLimited         = errors.New("outbound rate limit exceeded")
 )

@@ -24,15 +24,25 @@ class DashCubit extends Cubit<DashState> {
     ));
     try {
       final results = await Future.wait([
-        _dashRepo.getPendingApprovals(),
+        _dashRepo.getPendingApprovalsWithSuggestions(),
         _configRepo.getCategories(),
+        _configRepo.getChats().catchError((_) => <ChatDto>[]),
+        _configRepo.getRules().catchError((_) => <RuleDto>[]),
+        _configRepo.getHealth().then<SystemHealth?>((v) => v).catchError((_) => null),
       ]);
-      final approvals = results[0] as List<ApprovalCardDto>;
+      final pendingRes = results[0] as DashPendingResponse;
       final categories = results[1] as List<CategoryDto>;
+      final chats = results[2] as List<ChatDto>;
+      final rules = results[3] as List<RuleDto>;
+      final health = results[4] as SystemHealth?;
       emit(state.copyWith(
         isLoading: false,
-        pendingApprovals: _sortWithHighlight(approvals, highlightId),
+        pendingApprovals: _sortWithHighlight(pendingRes.items, highlightId),
+        promotionSuggestions: pendingRes.promotionSuggestions,
         categories: categories,
+        chats: chats,
+        rules: rules,
+        health: health,
         clearSelectedCategory: highlightId != null,
       ));
     } catch (e) {
@@ -45,15 +55,39 @@ class DashCubit extends Cubit<DashState> {
 
   Future<void> refreshPending({String? highlightId}) async {
     try {
-      final approvals = await _dashRepo.getPendingApprovals();
+      final pendingRes = await _dashRepo.getPendingApprovalsWithSuggestions();
       final effectiveHighlight = highlightId ?? state.highlightedApprovalId;
       emit(state.copyWith(
-        pendingApprovals: _sortWithHighlight(approvals, effectiveHighlight),
+        pendingApprovals:
+            _sortWithHighlight(pendingRes.items, effectiveHighlight),
+        promotionSuggestions: pendingRes.promotionSuggestions,
         highlightedApprovalId: effectiveHighlight,
       ));
     } catch (e) {
       emit(state.copyWith(errorMessage: _errorText(e)));
     }
+  }
+
+  Future<void> promoteRule(String ruleId) async {
+    try {
+      await _configRepo.updateRule(ruleId, {'action': 'autonomous'});
+      emit(state.copyWith(
+        promotionSuggestions: state.promotionSuggestions
+            .where((p) => p.ruleId != ruleId)
+            .toList(),
+        feedbackMessage: 'Regla actualizada a Autónomo',
+      ));
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _errorText(e)));
+    }
+  }
+
+  void dismissPromotionSuggestion(String ruleId) {
+    emit(state.copyWith(
+      promotionSuggestions: state.promotionSuggestions
+          .where((p) => p.ruleId != ruleId)
+          .toList(),
+    ));
   }
 
   Future<void> selectTab(String? categoryId) async {

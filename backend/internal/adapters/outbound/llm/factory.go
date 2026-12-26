@@ -19,7 +19,7 @@ func (UnconfiguredAdapter) Model() string    { return "" }
 func (UnconfiguredAdapter) Analyze(_ context.Context, _ ports.LLMAnalyzeRequest) (*domain.LLMAnalysis, string, error) {
 	return nil, "", domain.ErrLLMNotConfigured
 }
-func (UnconfiguredAdapter) Discover(_ context.Context, _, _ string) (*domain.DiscoveryProposal, string, error) {
+func (UnconfiguredAdapter) Discover(_ context.Context, _, _, _ string) (*domain.DiscoveryProposal, string, error) {
 	return nil, "", domain.ErrLLMNotConfigured
 }
 func (UnconfiguredAdapter) Ping(_ context.Context) (time.Duration, error) {

@@ -5,7 +5,11 @@ class DashState extends Equatable {
   const DashState({
     this.isLoading = false,
     this.pendingApprovals = const [],
+    this.promotionSuggestions = const [],
     this.categories = const [],
+    this.chats = const [],
+    this.rules = const [],
+    this.health,
     this.selectedCategoryId,
     this.threads = const [],
     this.unreadOnly = false,
@@ -21,7 +25,11 @@ class DashState extends Equatable {
 
   final bool isLoading;
   final List<ApprovalCardDto> pendingApprovals;
+  final List<PromotionSuggestionDto> promotionSuggestions;
   final List<CategoryDto> categories;
+  final List<ChatDto> chats;
+  final List<RuleDto> rules;
+  final SystemHealth? health;
   /// `null` means the fixed "Pendientes" tab is selected.
   final String? selectedCategoryId;
   final List<ThreadCardDto> threads;
@@ -40,7 +48,11 @@ class DashState extends Equatable {
   DashState copyWith({
     bool? isLoading,
     List<ApprovalCardDto>? pendingApprovals,
+    List<PromotionSuggestionDto>? promotionSuggestions,
     List<CategoryDto>? categories,
+    List<ChatDto>? chats,
+    List<RuleDto>? rules,
+    SystemHealth? health,
     String? selectedCategoryId,
     bool clearSelectedCategory = false,
     List<ThreadCardDto>? threads,
@@ -61,7 +73,11 @@ class DashState extends Equatable {
     return DashState(
       isLoading: isLoading ?? this.isLoading,
       pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+      promotionSuggestions: promotionSuggestions ?? this.promotionSuggestions,
       categories: categories ?? this.categories,
+      chats: chats ?? this.chats,
+      rules: rules ?? this.rules,
+      health: health ?? this.health,
       selectedCategoryId: clearSelectedCategory
           ? null
           : (selectedCategoryId ?? this.selectedCategoryId),
@@ -88,7 +104,11 @@ class DashState extends Equatable {
   List<Object?> get props => [
         isLoading,
         pendingApprovals,
+        promotionSuggestions,
         categories,
+        chats,
+        rules,
+        health,
         selectedCategoryId,
         threads,
         unreadOnly,
