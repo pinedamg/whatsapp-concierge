@@ -35,6 +35,8 @@ jobs:
         run: go vet ./...
 
       - name: Run tests with race detector
+        env:
+          CGO_ENABLED: "1"
         run: go test -race -count=1 ./...
 
       - name: Install gremlins

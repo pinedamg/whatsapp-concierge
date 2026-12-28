@@ -14,7 +14,7 @@ google-services.json
 *.sqlite3
 
 # ML Models
-models/
+/models/
 /data/
 
 # Backend Go
